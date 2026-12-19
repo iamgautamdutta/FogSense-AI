@@ -11,6 +11,9 @@
 ![scikit-learn](https://img.shields.io/badge/ML-Random%20Forest-F7931E?logo=scikit-learn&logoColor=white)
 ![AWS](https://img.shields.io/badge/Cloud-AWS%20Serverless-232F3E?logo=amazonaws&logoColor=white)
 ![Tests](https://img.shields.io/badge/pytest-19%20passing-22C55E)
+[![Live Showcase](https://img.shields.io/badge/Live%20Site-GitHub%20Pages-0EA5E9?logo=githubpages&logoColor=white)](https://iamgautamdutta.github.io/FogSense-AI/)
+
+> **Live GitHub Pages Showcase:** [https://iamgautamdutta.github.io/FogSense-AI/](https://iamgautamdutta.github.io/FogSense-AI/) *(live Open-Meteo browser weather, interactive preview, Dark/Light Mode, honest ML metrics & bilingual safety guide; run `streamlit run app.py` for the full Python Random Forest & AWS backend).*
 
 <br/>
 

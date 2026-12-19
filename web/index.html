@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FogSense AI — Winter Fog Prediction &amp; Road Safety Intelligence</title>
+  <meta name="description" content="AWS Winter Hackathon showcase for FogSense AI: live North India winter weather monitoring, anti-leakage ML evaluation, AWS serverless architecture, and bilingual road safety guidance." />
+  <link rel="icon" type="image/png" href="assets/fogsense_logo_clean.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mist-bg" aria-hidden="true"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <img src="assets/fogsense_logo_clean.png" alt="FogSense AI emblem" class="brand-logo" />
+        <div>
+          <div class="brand-name">FogSense <span>AI</span></div>
+          <div class="brand-tag">Smarter Winter Journeys</div>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#live">Live Weather</a>
+        <a href="#features">Features</a>
+        <a href="#ml">ML Rigor</a>
+        <a href="#architecture">AWS Arch</a>
+        <a href="#safety">Safety Guide</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle light or dark mode" title="Toggle Dark / Light Mode">
+          <span id="themeIcon">☀️</span>
+          <span id="themeLabel">Light</span>
+        </button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/iamgautamdutta/FogSense-AI" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <div class="container">
+        <div class="hero-card">
+          <div class="hero-scrim"></div>
+          <div class="hero-content">
+            <div class="eyebrow">
+              <span class="pulse-dot"></span>
+              AWS Winter Hackathon · North India Road Safety
+            </div>
+            <h1>FogSense AI</h1>
+            <p class="hero-sub">
+              Smarter predictions for safer winter journeys. Real-time fog risk monitoring,
+              24-hour route departure planning, anti-leakage Machine Learning, bilingual
+              English &amp; हिंदी safety guidance, and AWS serverless alerts.
+            </p>
+            <div class="pill-row">
+              <span class="pill">Live Open-Meteo Feed</span>
+              <span class="pill">Anti-Leakage Random Forest</span>
+              <span class="pill">7 AWS Integrations</span>
+              <span class="pill">English &amp; हिंदी</span>
+            </div>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href="#live">Check Live Corridors ↓</a>
+              <a class="btn btn-ghost" href="#deploy">Run Full Streamlit + AWS App</a>
+            </div>
+            <p class="honest-note">
+              <strong>GitHub Pages Edition:</strong> Live weather below fetches directly from Open-Meteo in your browser.
+              The full Python <code>RandomForestClassifier</code>, <code>boto3</code> AWS Lambda/DynamoDB/Bedrock/SNS backend, and 9-page Streamlit dashboard run via <code>streamlit run app.py</code> or AWS App Runner / Streamlit Community Cloud.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Browser Weather Strip -->
+    <section id="live" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Real-Time Browser Feed · Open-Meteo (No API Key)</div>
+            <h2>North India Corridor Live Conditions</h2>
+          </div>
+          <div class="live-controls">
+            <span id="feedStatus" class="status-badge">Loading live weather…</span>
+            <button id="refreshWeather" class="btn btn-ghost btn-sm" type="button">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div id="corridorGrid" class="corridor-grid" aria-live="polite">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <div class="callout-strip">
+          <span>
+            <strong>Anti-Leakage Note:</strong> Observed visibility shown on each card is reported by Open-Meteo and is
+            <em>never</em> fed into the FogSense AI Random Forest training features.
+            The risk badge on this static page uses a transparent <strong>client-side dew-point/humidity/wind preview</strong>.
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Quick Preview Estimator -->
+    <section class="section">
+      <div class="container">
+        <div class="estimator-card glass">
+          <div class="estimator-left">
+            <div class="section-kicker">Interactive Preview · Client-Side Physics</div>
+            <h3>Try a Winter Fog Scenario</h3>
+            <p class="muted">
+              Slide atmospheric drivers to see how dew-point spread, humidity, and calm wind elevate fog potential.
+              For the trained 260-tree Random Forest &amp; SHAP-style factor breakdown, run the full Python app.
+            </p>
+            <div class="preset-row">
+              <button class="chip-btn" type="button" data-preset="dense">Dense Inversion (Agra 5 AM)</button>
+              <button class="chip-btn" type="button" data-preset="cold">Cold Wave (Amritsar)</button>
+              <button class="chip-btn" type="button" data-preset="mist">Patchy Mist (Lucknow)</button>
+              <button class="chip-btn" type="button" data-preset="clear">Clear Day (Jaipur)</button>
+            </div>
+            <div class="slider-group">
+              <label>Temperature: <strong id="lblTemp">9.0°C</strong>
+                <input id="inTemp" type="range" min="1" max="28" step="0.5" value="9" />
+              </label>
+              <label>Relative Humidity: <strong id="lblRh">92%</strong>
+                <input id="inRh" type="range" min="25" max="100" step="1" value="92" />
+              </label>
+              <label>Wind Speed: <strong id="lblWind">2.8 km/h</strong>
+                <input id="inWind" type="range" min="0.5" max="25" step="0.5" value="2.8" />
+              </label>
+              <label>Hour (IST): <strong id="lblHour">6:00</strong>
+                <input id="inHour" type="range" min="0" max="23" step="1" value="6" />
+              </label>
+            </div>
+          </div>
+          <div class="estimator-right">
+            <div id="simBadge" class="risk-pill risk-high">HIGH RISK</div>
+            <div class="sim-score"><span id="simSpread">1.2°C</span><small>Dew Point Spread (T − Td)</small></div>
+            <div class="meter-track"><div id="simBar" class="meter-fill"></div></div>
+            <p id="simAdvice" class="sim-advice">
+              Air is nearly saturated with calm winds. Expect elevated fog hazard on expressways — delay non-essential dawn travel and check official IMD advisories.
+            </p>
+            <img src="assets/ml_fog_science_web.jpg" alt="Winter fog condensation physics visual" class="rounded-img compact-img" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Feature Gallery -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Full 9-Page Streamlit Application</div>
+            <h2>Built for Commuters, Fleets &amp; Hackathon Judges</h2>
+          </div>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card glass">
+            <img src="assets/commuter_safety_hero_web.jpg" alt="Couple checking fog forecast over morning chai" />
+            <div class="feature-body">
+              <h3>24h Smart Route Planner</h3>
+              <p>Evaluates origin and destination forecasts hour by hour, plots an <code>L/M/H/S</code> risk heatmap, recommends the best 3-hour departure window, and exports a Trip Safety Brief.</p>
+            </div>
+          </article>
+
+          <article class="feature-card glass">
+            <img src="assets/india_fog_corridor_web.jpg" alt="Aerial winter fog over North India expressway" />
+            <div class="feature-body">
+              <h3>Live Weather &amp; Risk Map</h3>
+              <p>Tracks 10 North India corridor cities via Open-Meteo with an offline-safe North India map toggling Model-Predicted Risk vs. Observed Visibility Band.</p>
+            </div>
+          </article>
+
+          <article class="feature-card glass">
+            <img src="assets/safety_advisor_avatar_web.jpg" alt="FogSense AI Safety Copilot avatar" class="avatar-contain" />
+            <div class="feature-body">
+              <h3>Bilingual AI Copilot (EN / हिंदी)</h3>
+              <p>Powered by Amazon Bedrock Converse API (with transparent Demo Mode fallback) to explain fog drivers in English or Hindi — never guaranteeing road safety without official advisories.</p>
+            </div>
+          </article>
+
+          <article class="feature-card glass">
+            <img src="assets/smart_highway_sensors_web.jpg" alt="Smart expressway fog warning gantry and weather sensors" />
+            <div class="feature-body">
+              <h3>Deduplicated SNS Fog Alerts</h3>
+              <p>Triggers HIGH/CRITICAL alerts from configurable visibility thresholds and suppresses repeated notifications via cooldown windows so operators avoid alert fatigue.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Honest ML Evaluation -->
+    <section id="ml" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Zero Target Leakage · Evaluated Artifacts</div>
+            <h2>Honest Machine Learning Metrics</h2>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card glass">
+            <div class="kpi-label">Test Accuracy</div>
+            <div class="kpi-val">79.67%</div>
+            <div class="kpi-sub">1,200 held-out rows</div>
+          </div>
+          <div class="kpi-card glass">
+            <div class="kpi-label">Within-1-Tier Acc</div>
+            <div class="kpi-val">98.75%</div>
+            <div class="kpi-sub accent-green">Ordinal closeness</div>
+          </div>
+          <div class="kpi-card glass">
+            <div class="kpi-label">Macro F1 (Test)</div>
+            <div class="kpi-val">0.686</div>
+            <div class="kpi-sub">5-Fold CV: 0.718 ± 0.013</div>
+          </div>
+          <div class="kpi-card glass">
+            <div class="kpi-label">Baseline LR F1</div>
+            <div class="kpi-val">0.718</div>
+            <div class="kpi-sub">Transparent comparison</div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="glass panel">
+            <h3>Top Random Forest Feature Importances</h3>
+            <div id="importanceBars" class="bars-list"></div>
+          </div>
+          <div class="glass panel">
+            <h3>Why Visibility Is Excluded</h3>
+            <p class="muted">
+              Standard IMD/WMO fog severity labels are defined directly from visibility bands (<code>&lt;200 m</code> Severe, <code>200–500 m</code> High, <code>500–1000 m</code> Moderate, <code>≥1000 m</code> Low).
+              Putting visibility into a classifier trained on those labels causes <strong>target leakage</strong> and fake ~99% accuracy.
+            </p>
+            <p class="muted">
+              FogSense AI enforces <code>assert_no_leakage()</code> at both training and inference time. All bundled metrics come from a documented physics-informed dataset (<code>data/data_card.md</code>) and are <strong>not</strong> claimed as field-validated accuracy.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AWS Architecture & Cost -->
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Serverless · Well-Architected · IaC (SAM)</div>
+            <h2>AWS Cloud Architecture</h2>
+          </div>
+        </div>
+
+        <img src="assets/cloud_architecture_banner_web.jpg" alt="FogSense AI AWS Cloud Telemetry Architecture" class="arch-banner" />
+
+        <div class="aws-grid">
+          <div class="aws-card glass"><strong>Amazon S3</strong><span>Datasets, sample CSV &amp; trained <code>fog_model.joblib</code></span></div>
+          <div class="aws-card glass"><strong>AWS Lambda + API GW</strong><span>REST/HTTP v2 endpoints for <code>/predict</code>, <code>/weather</code>, <code>/assistant</code>, <code>/alerts</code></span></div>
+          <div class="aws-card glass"><strong>Amazon DynamoDB</strong><span>Prediction history, weather snapshots &amp; alert event logs</span></div>
+          <div class="aws-card glass"><strong>Amazon Bedrock</strong><span>Contextual English &amp; हिंदी safety guidance via Converse API</span></div>
+          <div class="aws-card glass"><strong>Amazon SNS</strong><span>Deduplicated HIGH/CRITICAL email alerts &amp; subscriptions</span></div>
+          <div class="aws-card glass"><strong>Amazon SageMaker</strong><span>Optional remote endpoint + Script Mode training</span></div>
+          <div class="aws-card glass"><strong>Amazon CloudWatch</strong><span>Structured JSON logs, latency metrics &amp; error alarms</span></div>
+          <div class="aws-card glass"><strong>App Runner / ECS / EC2</strong><span>Non-root Docker host for stateful Streamlit frontend</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bilingual Safe Driving Guide -->
+    <section id="safety" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Human-First Road Safety</div>
+            <h2>Winter Fog Driving Checklist</h2>
+          </div>
+          <div class="lang-toggle" role="group" aria-label="Safety guide language">
+            <button id="langEn" class="chip-btn active" type="button">English</button>
+            <button id="langHi" class="chip-btn" type="button">हिंदी</button>
+          </div>
+        </div>
+
+        <div class="glass safety-box">
+          <img src="assets/winter_driving_guide_web.jpg" alt="Safe winter fog driving editorial illustration" class="rounded-img safety-img" />
+          <div id="safetyTipsGrid" class="tips-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Run Full App -->
+    <section id="deploy" class="section">
+      <div class="container">
+        <div class="glass panel deploy-panel">
+          <div>
+            <div class="section-kicker">Explore the Full Platform</div>
+            <h2>Run Full Python ML + AWS Edition</h2>
+            <p class="muted">
+              Clone the repo to run all 9 Streamlit pages locally in Demo Mode, or deploy the complete AWS SAM stack (S3, DynamoDB, SNS, Lambda, API Gateway, CloudWatch) with one script.
+            </p>
+            <pre class="code-block">git clone https://github.com/iamgautamdutta/FogSense-AI.git
+cd FogSense-AI
+python -m venv .venv
+pip install -r requirements.txt
+streamlit run app.py</pre>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href="https://github.com/iamgautamdutta/FogSense-AI" target="_blank" rel="noopener">View Source on GitHub</a>
+              <a class="btn btn-ghost" href="https://github.com/iamgautamdutta/FogSense-AI/blob/main/docs/deployment.md" target="_blank" rel="noopener">AWS Deployment Guide</a>
+              <a class="btn btn-ghost" href="https://share.streamlit.io/" target="_blank" rel="noopener">Host Streamlit Free →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>FogSense AI</strong> — Built by <a href="https://github.com/iamgautamdutta" target="_blank" rel="noopener">Gautam Dutta</a> for the AWS Winter Hackathon.
+      </div>
+      <div class="muted">
+        Safety Disclaimer: Always verify official IMD weather warnings and local traffic advisories before winter travel.
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
