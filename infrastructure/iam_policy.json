@@ -1,0 +1,76 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "S3ModelAndDatasetAccess",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::REPLACE_WITH_YOUR_BUCKET_NAME",
+        "arn:aws:s3:::REPLACE_WITH_YOUR_BUCKET_NAME/*"
+      ]
+    },
+    {
+      "Sid": "DynamoDBFogSenseTables",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:PutItem",
+        "dynamodb:GetItem",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "dynamodb:DescribeTable"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:ap-south-1:REPLACE_ACCOUNT_ID:table/fogsense-*"
+      ]
+    },
+    {
+      "Sid": "BedrockConverseInvocation",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:ap-south-1::foundation-model/*"
+      ]
+    },
+    {
+      "Sid": "SNSPublishAndSubscribe",
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish",
+        "sns:Subscribe",
+        "sns:ListSubscriptionsByTopic"
+      ],
+      "Resource": [
+        "arn:aws:sns:ap-south-1:REPLACE_ACCOUNT_ID:fogsense-alerts-*"
+      ]
+    },
+    {
+      "Sid": "SageMakerOptionalInvoke",
+      "Effect": "Allow",
+      "Action": [
+        "sagemaker:InvokeEndpoint"
+      ],
+      "Resource": [
+        "arn:aws:sagemaker:ap-south-1:REPLACE_ACCOUNT_ID:endpoint/fogsense-*"
+      ]
+    },
+    {
+      "Sid": "CloudWatchMetricsAndLogs",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:PutMetricData",
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

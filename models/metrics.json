@@ -1,0 +1,190 @@
+{
+  "accuracy": 0.7967,
+  "balanced_accuracy": 0.6898,
+  "macro_f1": 0.6857,
+  "weighted_f1": 0.8013,
+  "within_one_tier_accuracy": 0.9875,
+  "log_loss": 0.4418,
+  "mean_confidence_correct": 0.8732,
+  "mean_confidence_incorrect": 0.5879,
+  "confusion_matrix": [
+    [
+      305,
+      38,
+      11,
+      0
+    ],
+    [
+      34,
+      49,
+      34,
+      1
+    ],
+    [
+      2,
+      35,
+      100,
+      36
+    ],
+    [
+      0,
+      1,
+      52,
+      502
+    ]
+  ],
+  "class_labels": [
+    "LOW RISK",
+    "MODERATE RISK",
+    "HIGH RISK",
+    "SEVERE RISK"
+  ],
+  "per_class": {
+    "LOW RISK": {
+      "precision": 0.8944,
+      "recall": 0.8616,
+      "f1_score": 0.8777,
+      "support": 354
+    },
+    "MODERATE RISK": {
+      "precision": 0.3984,
+      "recall": 0.4153,
+      "f1_score": 0.4066,
+      "support": 118
+    },
+    "HIGH RISK": {
+      "precision": 0.5076,
+      "recall": 0.578,
+      "f1_score": 0.5405,
+      "support": 173
+    },
+    "SEVERE RISK": {
+      "precision": 0.9314,
+      "recall": 0.9045,
+      "f1_score": 0.9177,
+      "support": 555
+    }
+  },
+  "test_samples": 1200,
+  "cv_5fold_accuracy_mean": 0.8158,
+  "cv_5fold_accuracy_std": 0.0108,
+  "cv_5fold_macro_f1_mean": 0.7176,
+  "cv_5fold_macro_f1_std": 0.0131,
+  "baseline_logistic_regression": {
+    "accuracy": 0.7975,
+    "macro_f1": 0.7181,
+    "balanced_accuracy": 0.7438
+  },
+  "feature_importances": [
+    {
+      "feature": "dew_point_depression_c",
+      "label": "Dew Point Spread (T \u2212 Td)",
+      "importance": 0.2255
+    },
+    {
+      "feature": "humidity_pct",
+      "label": "Relative Humidity (%)",
+      "importance": 0.2204
+    },
+    {
+      "feature": "vapour_pressure_deficit_hpa",
+      "label": "Vapour Pressure Deficit (hPa)",
+      "importance": 0.1629
+    },
+    {
+      "feature": "stagnation_index",
+      "label": "Air Stagnation Index",
+      "importance": 0.1146
+    },
+    {
+      "feature": "wind_speed_kmh",
+      "label": "Wind Speed (km/h)",
+      "importance": 0.0597
+    },
+    {
+      "feature": "temperature_c",
+      "label": "Temperature (\u00b0C)",
+      "importance": 0.0506
+    },
+    {
+      "feature": "dew_point_c",
+      "label": "Dew Point (\u00b0C)",
+      "importance": 0.0395
+    },
+    {
+      "feature": "pressure_hpa",
+      "label": "Atmospheric Pressure (hPa)",
+      "importance": 0.0305
+    },
+    {
+      "feature": "pressure_anomaly_hpa",
+      "label": "Pressure Anomaly (hPa)",
+      "importance": 0.0304
+    },
+    {
+      "feature": "hour_cos",
+      "label": "Time of Day (Cyclical cos)",
+      "importance": 0.0252
+    },
+    {
+      "feature": "hour_sin",
+      "label": "Time of Day (Cyclical sin)",
+      "importance": 0.0207
+    },
+    {
+      "feature": "cooling_window",
+      "label": "Radiative Cooling Window",
+      "importance": 0.0122
+    },
+    {
+      "feature": "winter_peak",
+      "label": "Peak Winter Season (Dec\u2013Jan)",
+      "importance": 0.0078
+    }
+  ],
+  "metadata": {
+    "model_type": "RandomForestClassifier",
+    "model_version": "rf-v1.0-20261219",
+    "trained_at_utc": "2026-12-19T08:50:56.405720+00:00",
+    "dataset_path": "sample_weather.csv",
+    "data_sources": [
+      "synthetic_physics_based"
+    ],
+    "total_samples": 6000,
+    "train_samples": 4800,
+    "test_samples": 1200,
+    "class_distribution": {
+      "LOW RISK": 1767,
+      "MODERATE RISK": 592,
+      "HIGH RISK": 866,
+      "SEVERE RISK": 2775
+    },
+    "raw_features": [
+      "temperature_c",
+      "dew_point_c",
+      "humidity_pct",
+      "wind_speed_kmh",
+      "pressure_hpa",
+      "hour_of_day",
+      "month"
+    ],
+    "engineered_features": [
+      "temperature_c",
+      "dew_point_c",
+      "humidity_pct",
+      "wind_speed_kmh",
+      "pressure_hpa",
+      "dew_point_depression_c",
+      "stagnation_index",
+      "vapour_pressure_deficit_hpa",
+      "pressure_anomaly_hpa",
+      "cooling_window",
+      "hour_sin",
+      "hour_cos",
+      "winter_peak"
+    ],
+    "leakage_audit_passed": true,
+    "visibility_excluded_from_features": true,
+    "notes": "Measured visibility is strictly excluded from model features to prevent target leakage. Metrics reflect performance on the documented dataset split above and are NOT claims of field-validated meteorological forecasting accuracy."
+  }
+}

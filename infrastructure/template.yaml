@@ -1,0 +1,276 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  FogSense AI - Serverless Winter Fog Prediction & Road Safety Platform
+  Provisions S3, DynamoDB (predictions/alerts/weather), SNS, Lambda,
+  HTTP API Gateway, CloudWatch LogGroup & Alarm, and least-privilege IAM.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address to auto-subscribe to SNS fog alerts (confirm via inbox).
+  BedrockModelId:
+    Type: String
+    Default: anthropic.claude-3-5-sonnet-20240620-v2:0
+  VisibilityThresholdMeters:
+    Type: Number
+    Default: 500
+  AlertCooldownMinutes:
+    Type: Number
+    Default: 60
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    Tracing: Active
+
+Resources:
+  # ------------------------------------------------------------------
+  # 1. Amazon S3: Datasets, Trained ML Models & Artifacts
+  # ------------------------------------------------------------------
+  FogSenseArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "fogsense-ai-artifacts-${AWS::AccountId}-${AWS::Region}-${EnvironmentName}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  # ------------------------------------------------------------------
+  # 2. Amazon DynamoDB: Prediction History, Alerts & Weather Logs
+  # ------------------------------------------------------------------
+  PredictionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "fogsense-predictions-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: prediction_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: prediction_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "fogsense-alerts-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alert_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: alert_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  WeatherTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "fogsense-weather-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: snapshot_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: snapshot_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  # ------------------------------------------------------------------
+  # 3. Amazon SNS: Intelligent Fog Alerts
+  # ------------------------------------------------------------------
+  FogAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "fogsense-alerts-${EnvironmentName}"
+      DisplayName: FogSense AI Winter Safety Alerts
+
+  FogAlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref FogAlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ------------------------------------------------------------------
+  # 4. Amazon API Gateway (HTTP API v2)
+  # ------------------------------------------------------------------
+  FogSenseHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref EnvironmentName
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+          - X-Api-Key
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  # ------------------------------------------------------------------
+  # 5. AWS Lambda: Backend Orchestrator
+  # ------------------------------------------------------------------
+  FogSenseLambdaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "fogsense-backend-${EnvironmentName}"
+      CodeUri: ../
+      Handler: aws.lambda_function.lambda_handler
+      Environment:
+        Variables:
+          FOGSENSE_MODE: aws
+          S3_BUCKET_NAME: !Ref FogSenseArtifactsBucket
+          S3_MODEL_KEY: models/fog_model.joblib
+          S3_DATASET_KEY: data/sample_weather.csv
+          DYNAMODB_PREDICTIONS_TABLE: !Ref PredictionsTable
+          DYNAMODB_ALERTS_TABLE: !Ref AlertsTable
+          DYNAMODB_WEATHER_TABLE: !Ref WeatherTable
+          SNS_TOPIC_ARN: !Ref FogAlertsTopic
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_REGION: !Ref AWS::Region
+          ALERT_VISIBILITY_THRESHOLD_M: !Ref VisibilityThresholdMeters
+          ALERT_COOLDOWN_MINUTES: !Ref AlertCooldownMinutes
+          CLOUDWATCH_NAMESPACE: FogSenseAI
+          ENABLE_CLOUDWATCH_METRICS: "true"
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref FogSenseArtifactsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PredictionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeatherTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogAlertsTopic.TopicName
+        - Statement:
+            - Sid: BedrockConverseAccess
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/*"
+            - Sid: CloudWatchCustomMetrics
+              Effect: Allow
+              Action:
+                - cloudwatch:PutMetricData
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  cloudwatch:namespace: FogSenseAI
+      Events:
+        HealthGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogSenseHttpApi
+            Path: /health
+            Method: GET
+        PredictPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogSenseHttpApi
+            Path: /predict
+            Method: POST
+        WeatherGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogSenseHttpApi
+            Path: /weather
+            Method: GET
+        AssistantPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogSenseHttpApi
+            Path: /assistant
+            Method: POST
+        HistoryGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogSenseHttpApi
+            Path: /history
+            Method: GET
+        AlertsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogSenseHttpApi
+            Path: /alerts
+            Method: GET
+
+  # ------------------------------------------------------------------
+  # 6. Amazon CloudWatch Log Retention & Error Alarm
+  # ------------------------------------------------------------------
+  LambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/fogsense-backend-${EnvironmentName}"
+      RetentionInDays: 14
+
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "fogsense-lambda-errors-${EnvironmentName}"
+      AlarmDescription: Alerts when FogSense Lambda logs 3 or more errors in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref FogSenseLambdaFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref FogAlertsTopic
+
+Outputs:
+  ApiGatewayUrl:
+    Description: Base URL for FogSense AI HTTP API Gateway
+    Value: !Sub "https://${FogSenseHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}"
+  ArtifactsBucketName:
+    Description: S3 bucket for datasets and trained ML models
+    Value: !Ref FogSenseArtifactsBucket
+  PredictionsTableName:
+    Description: DynamoDB table storing prediction history
+    Value: !Ref PredictionsTable
+  AlertsTableName:
+    Description: DynamoDB table storing alert history
+    Value: !Ref AlertsTable
+  SnsTopicArn:
+    Description: SNS topic ARN for fog safety alerts
+    Value: !Ref FogAlertsTopic
+  LambdaFunctionArn:
+    Description: Backend Lambda function ARN
+    Value: !GetAtt FogSenseLambdaFunction.Arn
