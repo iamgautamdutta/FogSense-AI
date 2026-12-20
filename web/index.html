@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FogSense AI — Winter Road Intelligence &amp; Early Warning System</title>
-  <meta name="description" content="AWS Winter Hackathon showcase for FogSense AI: 6-model ML benchmark (SVM RBF selected), SHAP explainability, multi-horizon forecasting, 10-tool AI Copilot, FogSense Sentinel, and live North India weather monitoring." />
+  <meta name="description" content="AWS Winter Hackathon showcase for FogSense AI: 6-model ML benchmark (Logistic Regression selected after dedup), bilingual SHAP, +24h forecasting, experimental Q-Learning RL optimizer, 10-tool AI Copilot, and FogSense Sentinel." />
   <link rel="icon" type="image/png" href="assets/fogsense_logo_clean.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -57,15 +57,15 @@
             <h1>FogSense AI</h1>
             <p class="hero-sub">
               AI-Powered Winter Road Intelligence and Early Warning System.
-              Benchmarking <strong>6 ML models</strong>, forecasting up to <strong>+12 hours</strong>,
-              powering a <strong>10-tool English &amp; हिंदी Copilot</strong>, and automating
-              <strong>FogSense Sentinel</strong> alerts on AWS.
+              Benchmarking <strong>6 ML models</strong>, forecasting up to <strong>+24 hours</strong>,
+              powering a <strong>10-tool English &amp; हिंदी Copilot</strong>, experimental <strong>Q-Learning RL</strong>,
+              and consent-gated <strong>FogSense Sentinel</strong> alerts on AWS.
             </p>
             <div class="pill-row">
-              <span class="pill">6-Model Benchmark (SVM Winner)</span>
-              <span class="pill">SHAP + Fallback XAI</span>
-              <span class="pill">10-Tool AI Copilot</span>
-              <span class="pill">EventBridge Sentinel</span>
+              <span class="pill">6-Model Benchmark (LR Winner)</span>
+              <span class="pill">+24h Forecast &amp; Hindi XAI</span>
+              <span class="pill">Experimental RL Optimizer</span>
+              <span class="pill">Consent-Gated Alerts</span>
             </div>
             <div class="hero-cta">
               <a class="btn btn-primary" href="#live">Check Live Corridors ↓</a>
@@ -73,7 +73,7 @@
             </div>
             <p class="honest-note">
               <strong>GitHub Pages Edition:</strong> Live weather below fetches directly from Open-Meteo in your browser.
-              The full Python ML pipeline (<code>SVM (RBF)</code>, <code>XGBoost</code>, <code>SHAP</code>), <code>boto3</code> AWS Lambda/EventBridge/DynamoDB/Bedrock/SNS backend, and 9-page Streamlit dashboard run via <code>streamlit run app.py</code>.
+              The full Python ML pipeline (<code>Logistic Regression</code>, <code>SVM (RBF)</code>, <code>XGBoost</code>, <code>SHAP</code>, <code>FogSense RL</code>), <code>boto3</code> AWS Lambda/EventBridge/DynamoDB/Bedrock/SNS backend, and 11-page Streamlit dashboard run via <code>streamlit run app.py</code>.
             </p>
           </div>
         </div>
@@ -112,9 +112,9 @@
         <div class="estimator-card glass">
           <div class="estimator-left">
             <div class="section-kicker">Interactive Preview · Client-Side Diurnal Physics</div>
-            <h3>Winter Fog Scenario &amp; +12h Outlook</h3>
+            <h3>Winter Fog Scenario &amp; +24h Outlook</h3>
             <p class="muted">
-              Slide atmospheric drivers to see how dew-point spread, humidity, and calm wind elevate fog risk now and across the next 12 hours.
+              Slide atmospheric drivers to see how dew-point spread, humidity, and calm wind elevate fog risk now and across the next 24 hours.
             </p>
             <div class="preset-row">
               <button class="chip-btn" type="button" data-preset="dense">Dense Inversion (Agra 5 AM)</button>
@@ -156,7 +156,7 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="section-kicker">Full 9-Page Streamlit Platform</div>
+            <div class="section-kicker">Full 11-Page Streamlit Platform</div>
             <h2>Upgraded End-to-End Capabilities</h2>
           </div>
         </div>
@@ -173,8 +173,8 @@
           <article class="feature-card glass">
             <img src="assets/india_fog_corridor_web.jpg" alt="Aerial winter fog over North India expressway" />
             <div class="feature-body">
-              <h3>Forecast Risk Map &amp; +12h Outlook</h3>
-              <p>Offline-safe North India corridor map with <code>Current / +3h / +6h / +12h</code> forecast toggle, risk-tier filter, and side-by-side city comparison.</p>
+              <h3>Corridor Segments &amp; +24h Outlook</h3>
+              <p>Offline-safe North India corridor map with <code>+24h</code> forecast horizons, highway waypoint risk interpolation (clearly labeled), and side-by-side city comparison.</p>
             </div>
           </article>
 
@@ -210,22 +210,22 @@
         <div class="kpi-grid">
           <div class="kpi-card glass">
             <div class="kpi-label">Auto-Selected Winner</div>
-            <div class="kpi-val kpi-sm">SVM (RBF)</div>
-            <div class="kpi-sub accent-green">Safety Score: 0.7558</div>
+            <div class="kpi-val kpi-sm">Logistic Reg.</div>
+            <div class="kpi-sub accent-green">Safety Score: 0.7712</div>
           </div>
           <div class="kpi-card glass">
             <div class="kpi-label">HIGH/SEVERE Recall</div>
-            <div class="kpi-val">75.7%</div>
-            <div class="kpi-sub">Dangerous FNR: 6.2%</div>
+            <div class="kpi-val">77.3%</div>
+            <div class="kpi-sub">Dangerous FNR: 5.7%</div>
           </div>
           <div class="kpi-card glass">
             <div class="kpi-label">Within-1-Tier Acc</div>
-            <div class="kpi-val">98.8%</div>
-            <div class="kpi-sub">1,200 held-out test rows</div>
+            <div class="kpi-val">99.5%</div>
+            <div class="kpi-sub">1,152 held-out test rows</div>
           </div>
           <div class="kpi-card glass">
             <div class="kpi-label">Automated Tests</div>
-            <div class="kpi-val">25 / 25</div>
+            <div class="kpi-val">39 / 39</div>
             <div class="kpi-sub accent-green">pytest suite passing</div>
           </div>
         </div>
@@ -260,12 +260,12 @@
             <div id="importanceBars" class="bars-list"></div>
           </div>
           <div class="glass panel">
-            <h3>Why SVM Beat Random Forest &amp; XGBoost</h3>
+            <h3>Why Logistic Regression Won After Deduplication</h3>
             <p class="muted">
-              FogSense AI does <strong>not</strong> blindly pick Random Forest or raw accuracy. On the additive condensation physics of this dataset, <strong>SVM (RBF)</strong> achieved the highest safety-critical HIGH/SEVERE recall (<code>0.7568</code>) and strong probability calibration (<code>log_loss = 0.434</code>).
+              Our new data-quality pipeline (<code>ml/data_pipeline.py</code>) detected and removed <strong>241 colliding <code>(timestamp, city)</code> duplicate rows</strong> (<code>6,000 → 5,759</code> unique rows). On the cleaner split, <strong>Logistic Regression</strong> took #1 overall (<code>score = 0.7712</code>, <code>Macro F1 = 0.7404</code>, <code>HIGH/SEVERE recall = 0.7726</code>, <code>179 ms</code> train time) — ahead of SVM (RBF) and Random Forest.
             </p>
             <p class="muted">
-              XGBoost achieved the lowest dangerous fog FNR (<code>0.0426</code>) and tied Logistic Regression for highest raw accuracy (<code>0.7983</code>). Every prediction uses <code>shap.TreeExplainer</code> on compatible tree models and graceful median-perturbation fallback on SVM.
+              <strong>Experimental FogSense RL (Q-Learning):</strong> Evaluated on 800 simulated episodes, Q-Learning cut severe-fog departures from <code>30.3%</code> (immediate departure) to <code>18.6%</code> (<code>1.10 h</code> avg wait). Oracle lookahead baselines score higher because they inspect full future trajectories directly.
             </p>
           </div>
         </div>

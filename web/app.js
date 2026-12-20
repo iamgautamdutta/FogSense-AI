@@ -11,14 +11,14 @@ const CITIES = [
   { name: "Varanasi", state: "Uttar Pradesh", lat: 25.3176, lon: 82.9739, sample: { t: 11.2, rh: 88, wind: 4.5, vis: 680 } },
 ];
 
-// Real 6-model benchmark leaderboard from models/model_benchmark.json
+// Real 6-model benchmark leaderboard from models/model_benchmark.json (deduplicated: 5,759 rows)
 const BENCHMARK_ROWS = [
-  { rank: 1, name: "SVM (RBF)", winner: true, score: 0.7558, f1: 0.7136, acc: 0.7925, hsRec: 0.7568, fnr: 0.0618, cvF1: 0.7074, trainMs: 1970 },
-  { rank: 2, name: "Logistic Regression", winner: false, score: 0.7535, f1: 0.7194, acc: 0.7983, hsRec: 0.7489, fnr: 0.0618, cvF1: 0.7212, trainMs: 224 },
-  { rank: 3, name: "Random Forest", winner: false, score: 0.7468, f1: 0.6857, acc: 0.7967, hsRec: 0.7413, fnr: 0.0522, cvF1: 0.7176, trainMs: 1153 },
-  { rank: 4, name: "XGBoost", winner: false, score: 0.7354, f1: 0.6710, acc: 0.7983, hsRec: 0.7337, fnr: 0.0426, cvF1: 0.6883, trainMs: 1423 },
-  { rank: 5, name: "Gradient Boosting", winner: false, score: 0.7297, f1: 0.6662, acc: 0.7950, hsRec: 0.7183, fnr: 0.0481, cvF1: 0.7024, trainMs: 11821 },
-  { rank: 6, name: "Decision Tree", winner: false, score: 0.6709, f1: 0.6747, acc: 0.7625, hsRec: 0.7169, fnr: 0.0687, cvF1: 0.6726, trainMs: 34 },
+  { rank: 1, name: "Logistic Regression", winner: true, score: 0.7712, f1: 0.7404, acc: 0.8160, hsRec: 0.7726, fnr: 0.0574, cvF1: 0.7177, trainMs: 179 },
+  { rank: 2, name: "SVM (RBF)", winner: false, score: 0.7602, f1: 0.7136, acc: 0.7943, hsRec: 0.7641, fnr: 0.0617, cvF1: 0.7011, trainMs: 1355 },
+  { rank: 3, name: "Random Forest", winner: false, score: 0.7580, f1: 0.7116, acc: 0.8177, hsRec: 0.7576, fnr: 0.0473, cvF1: 0.7033, trainMs: 1493 },
+  { rank: 4, name: "Gradient Boosting", winner: false, score: 0.7399, f1: 0.6772, acc: 0.8056, hsRec: 0.7303, fnr: 0.0445, cvF1: 0.6856, trainMs: 11280 },
+  { rank: 5, name: "XGBoost", winner: false, score: 0.7288, f1: 0.6698, acc: 0.8021, hsRec: 0.7021, fnr: 0.0459, cvF1: 0.6809, trainMs: 1083 },
+  { rank: 6, name: "Decision Tree", winner: false, score: 0.6732, f1: 0.6907, acc: 0.7769, hsRec: 0.7288, fnr: 0.0775, cvF1: 0.6493, trainMs: 30 },
 ];
 
 // Global tree-reference feature importances (from Random Forest baseline, NO visibility leakage)
@@ -196,8 +196,8 @@ function updateSimulator() {
   document.getElementById("simBar").style.width = `${p.score}%`;
   document.getElementById("simAdvice").textContent = p.advice;
 
-  // Simulated diurnal +1h/+3h/+6h/+12h outlook strip
-  const offsets = [0, 1, 3, 6, 12];
+  // Simulated diurnal +1h/+3h/+6h/+12h/+24h outlook strip
+  const offsets = [0, 1, 3, 6, 12, 24];
   const baseWave = -4.2 * Math.cos((2 * Math.PI * (hour - 5)) / 24);
   document.getElementById("horizonStrip").innerHTML = offsets.map((h) => {
     const fh = (hour + h) % 24;
