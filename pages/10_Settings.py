@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import streamlit as st
 
-from aws.session import get_connection_status
+from aws.session import get_aws_status
 from config import CITIES, DATA_DIR, MODELS_DIR
 from ml.predict import load_saved_metrics
 from services.alert_service import (
@@ -133,7 +133,7 @@ if st.button("Test Emergency Contact Gate"):
 st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)
 st.markdown('<div class="fs-section-title">System, Dataset & Model Transparency</div>', unsafe_allow_html=True)
 
-aws_status = get_connection_status()
+aws_status = get_aws_status()
 metrics = load_saved_metrics() or {}
 meta = metrics.get("metadata", {})
 dq_path = DATA_DIR / "dataset_quality_report.json"
@@ -141,7 +141,7 @@ vr_path = MODELS_DIR / "visibility_regression_report.json"
 
 s1, s2, s3 = st.columns(3)
 with s1:
-    st.metric("AWS Status", "CONNECTED" if aws_status.get("aws_credentials_present") else "DEMO MODE")
+    st.metric("AWS Status", str(aws_status.get("mode_label", "DEMO MODE")))
 with s2:
     st.metric("Selected ML Model", str(meta.get("model_name", "unknown")))
 with s3:

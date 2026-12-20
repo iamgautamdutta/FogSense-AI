@@ -10,7 +10,7 @@ from config import CITIES, RISK_COLORS
 from ml.rl_departure import load_rl_report, recommend_departure_action, train_and_evaluate_rl_departure
 from services.forecast_service import forecast_fog_horizons
 from ui.components import render_hero, render_mode_banner, render_sidebar_brand
-from ui.theme import get_chart_layout_defaults, inject_theme
+from ui.theme import inject_theme, is_light_mode
 
 try:
     st.set_page_config(page_title="RL Departure Optimizer — FogSense AI", page_icon="F", layout="wide")
@@ -89,7 +89,9 @@ st.caption(rec["disclaimer"])
 # Q-values bar chart
 q_vals = rec.get("q_values", {})
 if q_vals:
-    layout = get_chart_layout_defaults("Estimated Action Q-Values (Higher = Better Simulated Tradeoff)", height=310)
+    light = is_light_mode()
+    txt_col = "#0F172A" if light else "#E2E8F0"
+    grid_col = "rgba(100,116,139,0.22)" if light else "rgba(148,163,184,0.18)"
     fig = go.Figure(
         go.Bar(
             x=list(q_vals.keys()),
@@ -97,9 +99,19 @@ if q_vals:
             marker_color=["#38BDF8" if k == rec["recommended_action"] else "#64748B" for k in q_vals.keys()],
             text=[f"{v:.2f}" for v in q_vals.values()],
             textposition="outside",
+            textfont=dict(color=txt_col),
         )
     )
-    fig.update_layout(**layout)
+    fig.update_layout(
+        title=dict(text="Estimated Action Q-Values (Higher = Better Simulated Tradeoff)", font=dict(color=txt_col, size=15)),
+        height=320,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=txt_col),
+        xaxis=dict(tickfont=dict(color=txt_col)),
+        yaxis=dict(tickfont=dict(color=txt_col), gridcolor=grid_col),
+        margin=dict(l=24, r=24, t=48, b=36),
+    )
     st.plotly_chart(fig, width="stretch", theme=None)
 
 st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)
