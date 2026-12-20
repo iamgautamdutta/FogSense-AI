@@ -11,7 +11,17 @@ const CITIES = [
   { name: "Varanasi", state: "Uttar Pradesh", lat: 25.3176, lon: 82.9739, sample: { t: 11.2, rh: 88, wind: 4.5, vis: 680 } },
 ];
 
-// Real top feature importances from models/metrics.json (Random Forest, NO visibility leakage)
+// Real 6-model benchmark leaderboard from models/model_benchmark.json
+const BENCHMARK_ROWS = [
+  { rank: 1, name: "SVM (RBF)", winner: true, score: 0.7558, f1: 0.7136, acc: 0.7925, hsRec: 0.7568, fnr: 0.0618, cvF1: 0.7074, trainMs: 1970 },
+  { rank: 2, name: "Logistic Regression", winner: false, score: 0.7535, f1: 0.7194, acc: 0.7983, hsRec: 0.7489, fnr: 0.0618, cvF1: 0.7212, trainMs: 224 },
+  { rank: 3, name: "Random Forest", winner: false, score: 0.7468, f1: 0.6857, acc: 0.7967, hsRec: 0.7413, fnr: 0.0522, cvF1: 0.7176, trainMs: 1153 },
+  { rank: 4, name: "XGBoost", winner: false, score: 0.7354, f1: 0.6710, acc: 0.7983, hsRec: 0.7337, fnr: 0.0426, cvF1: 0.6883, trainMs: 1423 },
+  { rank: 5, name: "Gradient Boosting", winner: false, score: 0.7297, f1: 0.6662, acc: 0.7950, hsRec: 0.7183, fnr: 0.0481, cvF1: 0.7024, trainMs: 11821 },
+  { rank: 6, name: "Decision Tree", winner: false, score: 0.6709, f1: 0.6747, acc: 0.7625, hsRec: 0.7169, fnr: 0.0687, cvF1: 0.6726, trainMs: 34 },
+];
+
+// Global tree-reference feature importances (from Random Forest baseline, NO visibility leakage)
 const FEATURE_IMPORTANCES = [
   { label: "Dew Point Spread (T − Td)", pct: 22.6 },
   { label: "Relative Humidity (%)", pct: 22.0 },
@@ -43,7 +53,7 @@ function computeDewPoint(tempC, rh) {
   return (b * gamma) / (a - gamma);
 }
 
-// Transparent client-side preview heuristic (distinct from the full Python Random Forest model)
+// Transparent client-side preview heuristic (distinct from the Python SVM/RF/XGBoost models)
 function estimatePreviewRisk(tempC, rh, windKmh, hour) {
   const dp = Math.min(tempC, computeDewPoint(tempC, rh));
   const spread = Math.max(0, tempC - dp);
@@ -54,18 +64,18 @@ function estimatePreviewRisk(tempC, rh, windKmh, hour) {
     20 * Math.exp(-windKmh / 5) +
     8 * cooling;
   const clamped = Math.max(4, Math.min(99, score));
-  let label = "LOW RISK", cls = "risk-low", advice = "Lower fog risk from these inputs, though localized patches can form near rivers and fields after sunset.";
+  let label = "LOW RISK", short = "LOW", cls = "risk-low", advice = "Lower fog risk from these inputs, though localized patches can form near rivers and fields after sunset.";
   if (clamped >= 76) {
-    label = "SEVERE RISK"; cls = "risk-severe";
+    label = "SEVERE RISK"; short = "SEV"; cls = "risk-severe";
     advice = "High danger of very dense fog. Delay non-essential highway travel and verify official IMD & expressway advisories.";
   } else if (clamped >= 56) {
-    label = "HIGH RISK"; cls = "risk-high";
+    label = "HIGH RISK"; short = "HIGH"; cls = "risk-high";
     advice = "Elevated fog risk with calm air near saturation. Reduce speed, use low beams/fog lamps, and keep 3–4× following distance.";
   } else if (clamped >= 36) {
-    label = "MODERATE RISK"; cls = "risk-moderate";
+    label = "MODERATE RISK"; short = "MOD"; cls = "risk-moderate";
     advice = "Patchy mist or shallow fog possible. Drive defensively and watch for sudden visibility drops.";
   }
-  return { label, cls, score: clamped, spread, advice };
+  return { label, short, cls, score: clamped, spread, advice };
 }
 
 async function fetchLiveCorridors() {
@@ -129,6 +139,23 @@ async function fetchLiveCorridors() {
   }).join("");
 }
 
+function renderBenchmarkTable() {
+  const body = document.getElementById("benchmarkBody");
+  body.innerHTML = BENCHMARK_ROWS.map((r) => `
+    <tr class="${r.winner ? "row-winner" : ""}">
+      <td>${r.rank}</td>
+      <td><strong>${r.name}</strong>${r.winner ? ' <span class="winner-chip">Selected</span>' : ""}</td>
+      <td><strong>${r.score.toFixed(4)}</strong></td>
+      <td>${r.f1.toFixed(4)}</td>
+      <td>${(r.acc * 100).toFixed(2)}%</td>
+      <td>${(r.hsRec * 100).toFixed(1)}%</td>
+      <td>${(r.fnr * 100).toFixed(1)}%</td>
+      <td>${r.cvF1.toFixed(4)}</td>
+      <td>${r.trainMs.toLocaleString()}</td>
+    </tr>
+  `).join("");
+}
+
 function renderImportances() {
   const host = document.getElementById("importanceBars");
   const maxPct = FEATURE_IMPORTANCES[0].pct;
@@ -168,6 +195,24 @@ function updateSimulator() {
   document.getElementById("simSpread").textContent = `${p.spread.toFixed(1)}°C`;
   document.getElementById("simBar").style.width = `${p.score}%`;
   document.getElementById("simAdvice").textContent = p.advice;
+
+  // Simulated diurnal +1h/+3h/+6h/+12h outlook strip
+  const offsets = [0, 1, 3, 6, 12];
+  const baseWave = -4.2 * Math.cos((2 * Math.PI * (hour - 5)) / 24);
+  document.getElementById("horizonStrip").innerHTML = offsets.map((h) => {
+    const fh = (hour + h) % 24;
+    const wave = -4.2 * Math.cos((2 * Math.PI * (fh - 5)) / 24);
+    const ft = Math.max(1, Math.min(28, t + (wave - baseWave)));
+    const frh = Math.max(25, Math.min(100, rh - (wave - baseWave) * 3.1));
+    const fw = Math.max(0.5, wind + (wave - baseWave) * 0.45);
+    const fp = estimatePreviewRisk(ft, frh, fw, fh);
+    return `
+      <div class="horizon-pill ${fp.cls}">
+        <small>${h === 0 ? "Now" : `+${h}h`}</small>
+        <strong>${fp.short}</strong>
+      </div>
+    `;
+  }).join("");
 }
 
 const PRESETS = {
@@ -224,6 +269,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderSafetyTips("hi");
   });
 
+  renderBenchmarkTable();
   renderImportances();
   renderSafetyTips("en");
   updateSimulator();

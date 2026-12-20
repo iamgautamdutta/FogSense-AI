@@ -134,8 +134,9 @@ code {
 
 .nav-links {
   display: flex;
-  gap: 1.15rem;
-  flex-wrap: wrap;
+  gap: 0.95rem;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .nav-links a {
@@ -279,7 +280,58 @@ code {
 .honest-note code { background: rgba(56, 189, 248, 0.18); color: #bae6fd; }
 
 /* Sections & Glass */
-.section { padding: 2.3rem 0; }
+.section { padding: 2.3rem 0; scroll-margin-top: 78px; }
+.nowrap { white-space: nowrap; }
+.kpi-sm { font-size: 1.4rem; }
+
+.horizon-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+.horizon-pill {
+  display: grid;
+  text-align: center;
+  padding: 0.36rem 0.25rem;
+  border-radius: 10px;
+  line-height: 1.15;
+}
+.horizon-pill small { font-size: 0.66rem; opacity: 0.85; }
+.horizon-pill strong { font-size: 0.72rem; letter-spacing: 0.04em; }
+
+/* Benchmark Table */
+.table-wrap { overflow-x: auto; }
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  margin-top: 0.75rem;
+  white-space: nowrap;
+}
+.bench-table th, .bench-table td {
+  padding: 0.62rem 0.7rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.bench-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.row-winner { background: rgba(34, 197, 94, 0.10); }
+.winner-chip {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  background: rgba(34, 197, 94, 0.22);
+  color: #16a34a;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+}
+.table-note { font-size: 0.78rem; color: var(--muted); margin: 0.8rem 0 0; }
 .section-head {
   display: flex;
   align-items: flex-end;
