@@ -82,9 +82,9 @@ def predict_fog(city: str) -> Dict[str, Any]:
     }
 
 
-def get_hourly_forecast(city: str, hours: int = 12) -> Dict[str, Any]:
-    """Tool 3: Forecast fog risk across horizons up to `hours` ahead."""
-    horizons = [h for h in [0, 1, 3, 6, 12] if h <= max(hours, 1)]
+def get_hourly_forecast(city: str, hours: int = 24) -> Dict[str, Any]:
+    """Tool 3: Forecast fog risk across horizons up to `hours` ahead (supports up to 24h)."""
+    horizons = [h for h in [0, 1, 3, 6, 12, 24] if h <= max(hours, 1)]
     fc = forecast_fog_horizons(city, horizons=horizons)
     return {
         "city": fc.get("city", city),
@@ -240,6 +240,11 @@ def get_model_performance() -> Dict[str, Any]:
     }
 
 
+def get_historical_weather(city: Optional[str] = None) -> Dict[str, Any]:
+    """Tool alias matching prompt interface: return historical weather/prediction logs."""
+    return get_historical_data(city)
+
+
 def get_recommended_departure_window(origin: str, destination: str) -> Dict[str, Any]:
     """Tool 10: Return the lowest-risk 3-hour departure window for a corridor."""
     return analyze_route(origin, destination)
@@ -256,6 +261,10 @@ TOOL_REGISTRY: Dict[str, Callable[..., Dict[str, Any]]] = {
     "explain_prediction": explain_prediction,
     "get_model_performance": get_model_performance,
     "get_recommended_departure_window": get_recommended_departure_window,
+}
+
+TOOL_ALIASES: Dict[str, Callable[..., Dict[str, Any]]] = {
+    "get_historical_weather": get_historical_weather,
 }
 
 
@@ -290,10 +299,10 @@ def dispatch_copilot_tools(
     if any(k in q for k in ("highest", "worst", "most foggy", "which city")):
         call("predict_fog", get_highest_risk_city)
 
-    if any(k in q for k in ("next", "hour", "forecast", "later", "tonight", "morning", "tomorrow", "6 hour", "12 hour", "increasing")):
+    if any(k in q for k in ("next", "hour", "forecast", "later", "tonight", "morning", "tomorrow", "6 hour", "12 hour", "24 hour", "increasing")):
         hrs_match = re.search(r"(\d+)\s*h", q)
-        hrs = int(hrs_match.group(1)) if hrs_match else 12
-        hrs = max(1, min(12, hrs))
+        hrs = int(hrs_match.group(1)) if hrs_match else 24
+        hrs = max(1, min(24, hrs))
         call("get_hourly_forecast", get_hourly_forecast, city1, hrs)
 
     if any(k in q for k in ("compare", "vs", "versus", "better")) and city2:

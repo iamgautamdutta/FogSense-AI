@@ -1,0 +1,53 @@
+{
+  "ok": true,
+  "experimental": true,
+  "generated_at_utc": "2026-12-20T10:14:46.722025+00:00",
+  "algorithm": "Tabular Q-Learning",
+  "train_episodes": 1500,
+  "eval_episodes": 300,
+  "states_learned": 174,
+  "wait_penalty_per_hour": 1.65,
+  "max_wait_hours": 3,
+  "exposure_cost_map": {
+    "LOW RISK": 0.5,
+    "MODERATE RISK": 2.0,
+    "HIGH RISK": 6.0,
+    "SEVERE RISK": 11.0
+  },
+  "data_origin": "simulated_historical_weather",
+  "comparison": [
+    {
+      "strategy": "Immediate Departure",
+      "avg_fog_exposure": 13.56,
+      "avg_wait_hours": 0.0,
+      "high_risk_departure_rate": 0.49,
+      "severe_departure_rate": 0.33,
+      "mean_reward": -13.56
+    },
+    {
+      "strategy": "Lowest Risk (No Wait Limit, <=6h)",
+      "avg_fog_exposure": 6.08,
+      "avg_wait_hours": 2.2,
+      "high_risk_departure_rate": 0.22,
+      "severe_departure_rate": 0.0333,
+      "mean_reward": -9.71
+    },
+    {
+      "strategy": "Lowest Risk (Wait Cap <=3h)",
+      "avg_fog_exposure": 8.79,
+      "avg_wait_hours": 1.18,
+      "high_risk_departure_rate": 0.36,
+      "severe_departure_rate": 0.1533,
+      "mean_reward": -10.74
+    },
+    {
+      "strategy": "FogSense RL (Q-Learning, Experimental)",
+      "avg_fog_exposure": 10.08,
+      "avg_wait_hours": 1.54,
+      "high_risk_departure_rate": 0.39,
+      "severe_departure_rate": 0.2133,
+      "mean_reward": -12.61
+    }
+  ],
+  "disclaimer": "EXPERIMENTAL DECISION SUPPORT ONLY. Trained and evaluated on simulated winter fog episodes \u2014 NOT field-tested on real travelers. Simulation metrics do NOT prove improved real-world road safety. Always obey official advisories."
+}

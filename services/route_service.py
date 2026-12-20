@@ -7,10 +7,51 @@ from typing import Any, Dict, List, Tuple
 
 import pandas as pd
 
-from config import RISK_RANK
+from config import CITIES, RISK_LEVELS, RISK_RANK
 from ml.predict import predict_fog_risk
 from ml.preprocessing import compute_dew_point_c
 from services.weather_service import get_city_weather
+
+# Named corridor waypoints for transparent regional segment interpolation.
+# Intermediate waypoints carry NO road-level sensor readings and are strictly
+# labeled `interpolated_regional_estimate`.
+CORRIDOR_SEGMENTS: Dict[Tuple[str, str], List[Dict[str, Any]]] = {
+    ("Delhi", "Agra"): [
+        {"name": "Delhi (DND / Noida Link)", "lat": 28.5672, "lon": 77.2670, "frac": 0.0, "km": 0},
+        {"name": "Greater Noida / Jewar Stretch", "lat": 28.1800, "lon": 77.5600, "frac": 0.32, "km": 53},
+        {"name": "Aligarh / Tappal Plain", "lat": 27.9500, "lon": 77.6900, "frac": 0.52, "km": 86},
+        {"name": "Mathura / Vrindavan Belt", "lat": 27.5100, "lon": 77.6900, "frac": 0.78, "km": 129},
+        {"name": "Agra (Yamuna Expressway Exit)", "lat": 27.1767, "lon": 78.0081, "frac": 1.0, "km": 165},
+    ],
+    ("Delhi", "Chandigarh"): [
+        {"name": "Delhi (Singhu Border)", "lat": 28.8400, "lon": 77.1200, "frac": 0.0, "km": 0},
+        {"name": "Sonipat / Panipat (NH-44)", "lat": 29.3909, "lon": 76.9635, "frac": 0.34, "km": 83},
+        {"name": "Karnal Agricultural Stretch", "lat": 29.6857, "lon": 76.9905, "frac": 0.51, "km": 125},
+        {"name": "Ambala / Kurukshetra Corridor", "lat": 30.3752, "lon": 76.7821, "frac": 0.80, "km": 196},
+        {"name": "Chandigarh (Zirakpur Entry)", "lat": 30.7333, "lon": 76.7794, "frac": 1.0, "km": 245},
+    ],
+    ("Delhi", "Jaipur"): [
+        {"name": "Delhi / Gurugram (NH-48)", "lat": 28.4595, "lon": 77.0266, "frac": 0.0, "km": 0},
+        {"name": "Manesar / Dharuhera", "lat": 28.2100, "lon": 76.7900, "frac": 0.25, "km": 69},
+        {"name": "Behror / Neemrana", "lat": 27.8900, "lon": 76.2800, "frac": 0.52, "km": 143},
+        {"name": "Shahpura / Kotputli", "lat": 27.3900, "lon": 75.9600, "frac": 0.78, "km": 215},
+        {"name": "Jaipur Entry", "lat": 26.9124, "lon": 75.7873, "frac": 1.0, "km": 275},
+    ],
+    ("Agra", "Lucknow"): [
+        {"name": "Agra (Expressway Start)", "lat": 27.1767, "lon": 78.0081, "frac": 0.0, "km": 0},
+        {"name": "Firozabad / Mainpuri Stretch", "lat": 27.1500, "lon": 78.6500, "frac": 0.28, "km": 85},
+        {"name": "Etawah / Kannauj Plain", "lat": 27.0500, "lon": 79.4500, "frac": 0.56, "km": 169},
+        {"name": "Unnao / Bangarmau Belt", "lat": 26.9000, "lon": 80.2200, "frac": 0.80, "km": 242},
+        {"name": "Lucknow Entry", "lat": 26.8467, "lon": 80.9462, "frac": 1.0, "km": 302},
+    ],
+    ("Chandigarh", "Amritsar"): [
+        {"name": "Chandigarh Departure", "lat": 30.7333, "lon": 76.7794, "frac": 0.0, "km": 0},
+        {"name": "Kharar / Ludhiana Approach", "lat": 30.8300, "lon": 76.1200, "frac": 0.36, "km": 83},
+        {"name": "Phagwara / Jalandhar Belt", "lat": 31.3260, "lon": 75.5762, "frac": 0.65, "km": 150},
+        {"name": "Beas River Crossing", "lat": 31.5100, "lon": 75.2800, "frac": 0.82, "km": 189},
+        {"name": "Amritsar Entry", "lat": 31.6340, "lon": 74.8723, "frac": 1.0, "km": 230},
+    ],
+}
 
 # Approximate road distances (km) & normal clear-weather highway times (hours)
 ROUTE_BASELINES: Dict[Tuple[str, str], Dict[str, float]] = {
@@ -209,3 +250,175 @@ def format_trip_brief_markdown(plan: Dict[str, Any]) -> str:
         f"- Avoid overtaking or stopping on the carriageway.\n"
         f"- Always verify official IMD weather warnings and expressway traffic advisories before departing.\n"
     )
+
+
+def _get_corridor_waypoints(origin: str, destination: str, dist_km: float) -> List[Dict[str, Any]]:
+    """Return known highway waypoints or evenly spaced interpolated points."""
+    if (origin, destination) in CORRIDOR_SEGMENTS:
+        return [dict(w) for w in CORRIDOR_SEGMENTS[(origin, destination)]]
+    if (destination, origin) in CORRIDOR_SEGMENTS:
+        rev = list(reversed(CORRIDOR_SEGMENTS[(destination, origin)]))
+        return [{**w, "frac": round(1.0 - float(w["frac"]), 3), "km": round(dist_km * (1.0 - float(w["frac"])), 0)} for w in rev]
+
+    o_meta = CITIES.get(origin, {"lat": 28.6139, "lon": 77.2090})
+    d_meta = CITIES.get(destination, {"lat": 27.1767, "lon": 78.0081})
+    o_lat, o_lon = float(o_meta["lat"]), float(o_meta["lon"])
+    d_lat, d_lon = float(d_meta["lat"]), float(d_meta["lon"])
+    waypoints: List[Dict[str, Any]] = []
+    for idx, frac in enumerate([0.0, 0.25, 0.5, 0.75, 1.0]):
+        label = (
+            origin
+            if idx == 0
+            else (destination if idx == 4 else f"Interpolated Segment {idx} ({int(frac * 100)}%)")
+        )
+        waypoints.append(
+            {
+                "name": label,
+                "lat": round(o_lat + (d_lat - o_lat) * frac, 4),
+                "lon": round(o_lon + (d_lon - o_lon) * frac, 4),
+                "frac": frac,
+                "km": int(round(dist_km * frac)),
+            }
+        )
+    return waypoints
+
+
+def assess_route_segments(
+    origin: str,
+    destination: str,
+    departure_offset_hours: int = 0,
+    origin_weather_override: Dict[str, Any] | None = None,
+    dest_weather_override: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
+    """Estimate segment-by-segment regional fog risk along a corridor.
+
+    Strict transparency rule:
+    - Only origin/destination endpoints may report observed/forecast city-level weather.
+    - Intermediate waypoints NEVER fabricate measured visibility (`measured_visibility_m=None`)
+      and are explicitly labeled `interpolated_regional_estimate`.
+    """
+    ow = origin_weather_override if origin_weather_override is not None else get_city_weather(origin)
+    dw = dest_weather_override if dest_weather_override is not None else get_city_weather(destination)
+    if ow.get("error") or dw.get("error"):
+        return {"error": ow.get("error") or dw.get("error")}
+
+    def _pick_hour(w: Dict[str, Any], offset: int) -> Dict[str, Any]:
+        hourly = w.get("hourly") or []
+        if offset > 0 and hourly:
+            idx = min(int(offset), len(hourly) - 1)
+            row = hourly[idx]
+            temp = float(row.get("temperature_c") if row.get("temperature_c") is not None else w["temperature_c"])
+            rh = float(row.get("humidity_pct") if row.get("humidity_pct") is not None else w["humidity_pct"])
+            dew = float(row.get("dew_point_c") if row.get("dew_point_c") is not None else compute_dew_point_c(temp, rh))
+            wind = float(row.get("wind_speed_kmh") if row.get("wind_speed_kmh") is not None else w["wind_speed_kmh"])
+            pres = float(row.get("pressure_hpa") if row.get("pressure_hpa") is not None else w["pressure_hpa"])
+            ts = str(row.get("time", w.get("observed_at", "")))
+            try:
+                dt = datetime.fromisoformat(ts)
+                hr, mo = dt.hour, dt.month
+            except Exception:
+                hr = (int(w.get("hour_of_day", 6)) + offset) % 24
+                mo = int(w.get("month", 1))
+            return {
+                "temperature_c": temp,
+                "humidity_pct": rh,
+                "dew_point_c": dew,
+                "wind_speed_kmh": wind,
+                "pressure_hpa": pres,
+                "hour_of_day": hr,
+                "month": mo,
+                "timestamp": ts,
+                "visibility_m": row.get("visibility_m"),
+                "is_forecast": True,
+            }
+        return {
+            "temperature_c": float(w["temperature_c"]),
+            "humidity_pct": float(w["humidity_pct"]),
+            "dew_point_c": float(w.get("dew_point_c", compute_dew_point_c(float(w["temperature_c"]), float(w["humidity_pct"])))),
+            "wind_speed_kmh": float(w["wind_speed_kmh"]),
+            "pressure_hpa": float(w["pressure_hpa"]),
+            "hour_of_day": int(w.get("hour_of_day", 6)),
+            "month": int(w.get("month", 1)),
+            "timestamp": str(w.get("observed_at", "")),
+            "visibility_m": w.get("visibility_m"),
+            "is_forecast": False,
+        }
+
+    o_pt = _pick_hour(ow, departure_offset_hours)
+    d_pt = _pick_hour(dw, departure_offset_hours)
+    stats = _route_stats(origin, destination)
+    waypoints = _get_corridor_waypoints(origin, destination, stats["distance_km"])
+
+    segments: List[Dict[str, Any]] = []
+    for idx, wp in enumerate(waypoints):
+        f = float(wp["frac"])
+        is_endpoint = idx == 0 or idx == len(waypoints) - 1
+        t_c = o_pt["temperature_c"] * (1.0 - f) + d_pt["temperature_c"] * f
+        rh = o_pt["humidity_pct"] * (1.0 - f) + d_pt["humidity_pct"] * f
+        dew = min(o_pt["dew_point_c"] * (1.0 - f) + d_pt["dew_point_c"] * f, t_c)
+        wind = o_pt["wind_speed_kmh"] * (1.0 - f) + d_pt["wind_speed_kmh"] * f
+        pres = o_pt["pressure_hpa"] * (1.0 - f) + d_pt["pressure_hpa"] * f
+
+        pred = predict_fog_risk(
+            {
+                "temperature_c": t_c,
+                "dew_point_c": dew,
+                "humidity_pct": rh,
+                "wind_speed_kmh": wind,
+                "pressure_hpa": pres,
+                "hour_of_day": o_pt["hour_of_day"],
+                "month": o_pt["month"],
+            },
+            city=wp["name"],
+            measured_visibility_m=(
+                o_pt["visibility_m"] if idx == 0 else (d_pt["visibility_m"] if idx == len(waypoints) - 1 else None)
+            ),
+            use_sagemaker_if_available=False,
+        )
+        risk_rank = RISK_RANK[pred["risk_level"]]
+        elev_prob = pred["probabilities"]["HIGH RISK"] + pred["probabilities"]["SEVERE RISK"]
+        seg_score = int(round(min(100.0, (risk_rank / 3.0) * 65.0 + elev_prob * 35.0)))
+        data_basis = (
+            ("endpoint_forecast" if o_pt["is_forecast"] else "endpoint_weather")
+            if is_endpoint
+            else "interpolated_regional_estimate"
+        )
+        segments.append(
+            {
+                "segment_index": idx + 1,
+                "location": wp["name"],
+                "km_marker": int(wp["km"]),
+                "latitude": float(wp["lat"]),
+                "longitude": float(wp["lon"]),
+                "predicted_risk": pred["risk_level"],
+                "risk_rank": risk_rank,
+                "risk_score_0_100": seg_score,
+                "confidence": pred["confidence"],
+                "measured_visibility_m": pred["measured_visibility_m"] if is_endpoint else None,
+                "timestamp": o_pt["timestamp"],
+                "data_basis": data_basis,
+                "explanation": pred["explanation_narrative"],
+                "explanation_hi": pred.get("explanation_narrative_hi", ""),
+            }
+        )
+
+    overall_score = int(round(sum(s["risk_score_0_100"] for s in segments) / max(len(segments), 1)))
+    high_risk_segments = [s["location"] for s in segments if s["risk_rank"] >= 2]
+    worst_seg = max(segments, key=lambda s: (s["risk_rank"], s["risk_score_0_100"]))
+
+    return {
+        "origin": ow.get("city", origin),
+        "destination": dw.get("city", destination),
+        "departure_offset_hours": int(departure_offset_hours),
+        "distance_km": stats["distance_km"],
+        "is_live": bool(ow.get("is_live") and dw.get("is_live")),
+        "overall_route_risk_score": overall_score,
+        "overall_risk_level": worst_seg["predicted_risk"],
+        "high_risk_segments": high_risk_segments,
+        "segments": segments,
+        "segments_df": pd.DataFrame(segments),
+        "disclaimer": (
+            "Intermediate highway segments are regional interpolations between city-level weather "
+            "points — NOT road-sensor visibility measurements. Never treat any route as guaranteed safe."
+        ),
+    }

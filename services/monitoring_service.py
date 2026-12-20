@@ -13,8 +13,75 @@ from typing import Any, Dict, List
 import numpy as np
 import pandas as pd
 
+from ml.data_pipeline import VERIFIED_OBSERVED_SOURCES, extract_verified_visibility_observations
 from ml.predict import load_model_bundle, load_saved_metrics
 from services.history_service import list_predictions
+
+
+def compute_psi(reference: np.ndarray, current: np.ndarray, bins: int = 8) -> float:
+    """Compute Population Stability Index (PSI) between reference and recent numeric samples."""
+    ref = np.asarray(reference, dtype=float)
+    cur = np.asarray(current, dtype=float)
+    ref = ref[np.isfinite(ref)]
+    cur = cur[np.isfinite(cur)]
+    if len(ref) < 5 or len(cur) < 5:
+        return 0.0
+    quantiles = np.linspace(0.0, 1.0, bins + 1)
+    edges = np.unique(np.quantile(ref, quantiles))
+    if len(edges) < 3:
+        return 0.0
+    edges[0] = -np.inf
+    edges[-1] = np.inf
+    ref_pct = np.histogram(ref, bins=edges)[0] / len(ref)
+    cur_pct = np.histogram(cur, bins=edges)[0] / len(cur)
+    eps = 1e-4
+    ref_pct = np.clip(ref_pct, eps, 1.0)
+    cur_pct = np.clip(cur_pct, eps, 1.0)
+    return round(float(np.sum((cur_pct - ref_pct) * np.log(cur_pct / ref_pct))), 4)
+
+
+def compute_ks_statistic(reference: np.ndarray, current: np.ndarray) -> float:
+    """Compute two-sample Kolmogorov-Smirnov (KS) statistic without requiring scipy."""
+    ref = np.sort(np.asarray(reference, dtype=float))
+    cur = np.sort(np.asarray(current, dtype=float))
+    ref = ref[np.isfinite(ref)]
+    cur = cur[np.isfinite(cur)]
+    if len(ref) == 0 or len(cur) == 0:
+        return 0.0
+    all_vals = np.concatenate([ref, cur])
+    cdf_ref = np.searchsorted(ref, all_vals, side="right") / len(ref)
+    cdf_cur = np.searchsorted(cur, all_vals, side="right") / len(cur)
+    return round(float(np.max(np.abs(cdf_ref - cdf_cur))), 4)
+
+
+def check_retraining_eligibility(
+    candidate_df: pd.DataFrame,
+    min_verified_rows: int = 200,
+) -> Dict[str, Any]:
+    """Gate automatic retraining strictly on verified observed visibility labels.
+
+    NEVER allows retraining on synthetic, demo, forecast, or model-predicted labels.
+    """
+    verified = extract_verified_visibility_observations(candidate_df)
+    n_verified = int(len(verified))
+    n_total = int(len(candidate_df))
+    n_rejected = n_total - n_verified
+    eligible = n_verified >= min_verified_rows
+    return {
+        "eligible_for_retraining": eligible,
+        "total_rows_submitted": n_total,
+        "verified_observed_rows": n_verified,
+        "rejected_unverified_rows": n_rejected,
+        "min_required_verified_rows": int(min_verified_rows),
+        "reason": (
+            f"Eligible: {n_verified} verified observed rows meet minimum ({min_verified_rows})."
+            if eligible
+            else (
+                f"Retraining blocked: only {n_verified} verified observed rows "
+                f"(need >= {min_verified_rows}; {n_rejected} synthetic/forecast/unverified rows excluded)."
+            )
+        ),
+    }
 
 
 def _compute_age_minutes(iso_ts: Any) -> float | None:
@@ -62,12 +129,14 @@ def compute_monitoring_report(weather_snapshots: List[Dict[str, Any]] | None = N
         else ("DEMO MODE" if demo_weather_count > 0 else "NOT CHECKED")
     )
 
-    # Distribution shift check (z-shift of recent mean vs training baseline mean)
+    # Distribution shift check (z-shift + PSI + KS-stat vs training baseline)
     drift_rows: List[Dict[str, Any]] = []
     baseline_stats = {}
+    background_sample: Dict[str, List[float]] = {}
     try:
         bundle = load_model_bundle()
         baseline_stats = bundle.get("feature_stats", {}) or metrics.get("feature_stats", {})
+        background_sample = bundle.get("background_sample", {}) or {}
     except Exception:
         baseline_stats = metrics.get("feature_stats", {})
 
@@ -86,11 +155,14 @@ def compute_monitoring_report(weather_snapshots: List[Dict[str, Any]] | None = N
         base_mean = float(b["mean"])
         base_std = max(float(b["std"]), 0.01)
         z_shift = round((rec_mean - base_mean) / base_std, 2)
+        ref_arr = np.asarray(background_sample.get(feat, []), dtype=float)
+        psi_val = compute_psi(ref_arr, vals.to_numpy(dtype=float)) if len(ref_arr) >= 5 else None
+        ks_val = compute_ks_statistic(ref_arr, vals.to_numpy(dtype=float)) if len(ref_arr) >= 5 else None
         if not enough_samples:
             flag = "Insufficient Data"
-        elif abs(z_shift) >= 1.5:
+        elif (psi_val is not None and psi_val >= 0.25) or abs(z_shift) >= 1.5:
             flag = "Shift Observed"
-        elif abs(z_shift) >= 0.8:
+        elif (psi_val is not None and psi_val >= 0.1) or abs(z_shift) >= 0.8:
             flag = "Mild Shift"
         else:
             flag = "Stable"
@@ -101,6 +173,8 @@ def compute_monitoring_report(weather_snapshots: List[Dict[str, Any]] | None = N
                 "Training Std": round(base_std, 2),
                 "Recent Mean": round(rec_mean, 2),
                 "Mean Shift (z)": z_shift,
+                "PSI": psi_val,
+                "KS Stat": ks_val,
                 "Sample Count": int(len(vals)),
                 "Status": flag,
             }

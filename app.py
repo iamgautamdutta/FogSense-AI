@@ -294,11 +294,13 @@ nav = st.navigation(
         ],
         "AI & Safety": [
             st.Page("pages/1_Fog_Prediction.py", title="Fog Prediction", icon=":material/psychology:"),
+            st.Page("pages/9_RL_Optimizer.py", title="RL Optimizer (Exp.)", icon=":material/route:"),
             st.Page("pages/4_AI_Safety_Assistant.py", title="AI Safety Assistant", icon=":material/smart_toy:"),
             st.Page("pages/6_Alert_Centre.py", title="Alert Centre", icon=":material/notifications_active:"),
         ],
         "Insights & Cloud": [
             st.Page("pages/5_Historical_Analytics.py", title="Historical Analytics", icon=":material/analytics:"),
+            st.Page("pages/10_Settings.py", title="Settings", icon=":material/settings:"),
             st.Page("pages/7_About_Project.py", title="About Project", icon=":material/hub:"),
         ],
     }

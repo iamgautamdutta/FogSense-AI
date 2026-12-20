@@ -12,9 +12,53 @@ from typing import Any, Dict, List, Optional
 from aws.dynamodb_service import DynamoDBService
 from aws.session import has_aws_credentials
 from aws.sns_service import SNSService
-from config import LOCAL_ALERTS_PATH, get_settings
+from config import DATA_DIR, LOCAL_ALERTS_PATH, get_settings
 
 logger = logging.getLogger(__name__)
+LOCAL_PREFERENCES_PATH = DATA_DIR / "local_preferences.json"
+
+DEFAULT_NOTIFICATION_PREFS: Dict[str, Any] = {
+    "language": "English",
+    "monitored_cities": ["Delhi", "Agra", "Chandigarh", "Amritsar", "Lucknow"],
+    "visibility_threshold_m": 500,
+    "alert_cooldown_minutes": 60,
+    "email_alerts_enabled": False,
+    "emergency_contact_enabled": False,
+    "emergency_contact_name": "",
+    "emergency_contact_channel": "",
+    "emergency_contact_consent_given": False,
+    "emergency_contact_consent_timestamp": None,
+}
+
+
+def load_notification_preferences(path: Optional[Path] = None) -> Dict[str, Any]:
+    """Load user alert/language preferences with safe defaults (consent defaults False)."""
+    target = path if path is not None else LOCAL_PREFERENCES_PATH
+    prefs = dict(DEFAULT_NOTIFICATION_PREFS)
+    if target.exists():
+        try:
+            raw = json.loads(target.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                prefs.update(raw)
+        except Exception:
+            pass
+    # Ensure explicit boolean consent flag
+    prefs["emergency_contact_consent_given"] = bool(prefs.get("emergency_contact_consent_given", False))
+    return prefs
+
+
+def save_notification_preferences(prefs: Dict[str, Any], path: Optional[Path] = None) -> Dict[str, Any]:
+    """Persist user alert/language preferences and record explicit consent timestamp."""
+    target = path if path is not None else LOCAL_PREFERENCES_PATH
+    merged = {**DEFAULT_NOTIFICATION_PREFS, **prefs}
+    if merged.get("emergency_contact_consent_given"):
+        if not merged.get("emergency_contact_consent_timestamp"):
+            merged["emergency_contact_consent_timestamp"] = datetime.now(timezone.utc).isoformat()
+    else:
+        merged["emergency_contact_consent_timestamp"] = None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(merged, indent=2, default=str), encoding="utf-8")
+    return merged
 
 
 def _read_alerts_file(path: Optional[Path] = None) -> List[Dict[str, Any]]:
@@ -200,26 +244,36 @@ def evaluate_and_dispatch_alert(
     sns_message_id = None
     delivery_error = None
     delivered = False
+    delivery_attempts = 0
+    delivery_status = "demo_logged_only"
 
     if has_aws_credentials() and settings.sns_topic_arn:
-        try:
-            sns = SNSService(topic_arn=settings.sns_topic_arn, region=settings.aws_region)
-            res = sns.publish_alert(
-                subject=subject,
-                message=message,
-                city=city,
-                severity=severity,
-                risk_level=risk_level,
-            )
-            sns_message_id = res.get("message_id")
-            delivery_channel = "amazon_sns"
-            delivered = True
-        except Exception as exc:
-            delivery_error = str(exc)
-            logger.warning("SNS publish failed: %s", exc)
+        max_retries = 2
+        for attempt in range(1, max_retries + 2):
+            delivery_attempts = attempt
+            try:
+                sns = SNSService(topic_arn=settings.sns_topic_arn, region=settings.aws_region)
+                res = sns.publish_alert(
+                    subject=subject,
+                    message=message,
+                    city=city,
+                    severity=severity,
+                    risk_level=risk_level,
+                )
+                sns_message_id = res.get("message_id")
+                delivery_channel = "amazon_sns"
+                delivered = True
+                delivery_status = "sent_sns"
+                delivery_error = None
+                break
+            except Exception as exc:
+                delivery_error = str(exc)
+                delivery_status = "failed_sns"
+                logger.warning("SNS publish attempt %d failed: %s", attempt, exc)
     else:
         delivery_channel = "local_demo_log"
         delivered = False
+        delivery_status = "demo_logged_only"
 
     alert_record = {
         "alert_id": f"alert-{uuid.uuid4().hex[:10]}",
@@ -233,6 +287,8 @@ def evaluate_and_dispatch_alert(
         "message": message,
         "dedup_key": dedup_key,
         "delivery_channel": delivery_channel,
+        "delivery_status": delivery_status,
+        "delivery_attempts": delivery_attempts,
         "sns_message_id": sns_message_id,
         "delivery_error": delivery_error,
         "delivered_via_sns": delivered,
@@ -244,6 +300,44 @@ def evaluate_and_dispatch_alert(
         "deduplicated": False,
         "delivered": delivered,
         "delivery_channel": delivery_channel,
+        "delivery_status": delivery_status,
+        "delivery_attempts": delivery_attempts,
         "reason": reason,
         "alert": stored,
+    }
+
+
+def dispatch_emergency_contact_alert(
+    prediction: Dict[str, Any],
+    preferences: Optional[Dict[str, Any]] = None,
+    prefs_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Send an emergency-contact notification ONLY when explicit user consent is recorded.
+
+    Refuses to dispatch without `emergency_contact_consent_given == True`.
+    Never reports delivery unless Amazon SNS confirms the publish call.
+    """
+    prefs = preferences if preferences is not None else load_notification_preferences(prefs_path)
+    if not prefs.get("emergency_contact_enabled"):
+        return {
+            "dispatched": False,
+            "delivered": False,
+            "delivery_status": "disabled",
+            "reason": "Emergency contact notifications are disabled in Settings.",
+        }
+    if not prefs.get("emergency_contact_consent_given"):
+        return {
+            "dispatched": False,
+            "delivered": False,
+            "delivery_status": "blocked_no_consent",
+            "reason": "Blocked: explicit user consent is required before notifying an emergency contact.",
+        }
+    result = evaluate_and_dispatch_alert(prediction=prediction, force_send=True)
+    return {
+        "dispatched": True,
+        "delivered": bool(result.get("delivered")),
+        "delivery_status": result.get("delivery_status", "demo_logged_only"),
+        "contact_name": prefs.get("emergency_contact_name", ""),
+        "consent_timestamp": prefs.get("emergency_contact_consent_timestamp"),
+        "reason": result.get("reason"),
     }

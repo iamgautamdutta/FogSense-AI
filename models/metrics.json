@@ -1,75 +1,75 @@
 {
-  "model_name": "SVM (RBF)",
-  "accuracy": 0.7925,
-  "balanced_accuracy": 0.74,
-  "macro_precision": 0.7108,
-  "macro_recall": 0.74,
-  "macro_f1": 0.7136,
-  "weighted_f1": 0.8095,
-  "within_one_tier_accuracy": 0.9917,
-  "log_loss": 0.4339,
-  "mean_confidence_correct": 0.8855,
-  "mean_confidence_incorrect": 0.5936,
-  "cv_5fold_accuracy_mean": 0.7888,
-  "cv_5fold_accuracy_std": 0.0117,
-  "cv_5fold_macro_f1_mean": 0.7074,
-  "cv_5fold_macro_f1_std": 0.014,
-  "temporal_accuracy": 0.7933,
-  "temporal_macro_f1": 0.7193,
-  "train_time_ms": 1970.2,
-  "inference_total_ms": 424.63,
-  "inference_per_sample_ms": 0.3539,
-  "selection_score": 0.7558,
+  "model_name": "Logistic Regression",
+  "accuracy": 0.816,
+  "balanced_accuracy": 0.7646,
+  "macro_precision": 0.7348,
+  "macro_recall": 0.7646,
+  "macro_f1": 0.7404,
+  "weighted_f1": 0.8292,
+  "within_one_tier_accuracy": 0.9948,
+  "log_loss": 0.4188,
+  "mean_confidence_correct": 0.8579,
+  "mean_confidence_incorrect": 0.6153,
+  "cv_5fold_accuracy_mean": 0.7944,
+  "cv_5fold_accuracy_std": 0.0111,
+  "cv_5fold_macro_f1_mean": 0.7177,
+  "cv_5fold_macro_f1_std": 0.0152,
+  "temporal_accuracy": 0.8021,
+  "temporal_macro_f1": 0.7276,
+  "train_time_ms": 178.6,
+  "inference_total_ms": 4.79,
+  "inference_per_sample_ms": 0.0042,
+  "selection_score": 0.7712,
   "per_class": {
     "LOW RISK": {
-      "precision": 0.9553,
-      "recall": 0.7853,
-      "f1_score": 0.862,
-      "support": 354
+      "precision": 0.9686,
+      "recall": 0.8176,
+      "f1_score": 0.8868,
+      "support": 340
     },
     "MODERATE RISK": {
-      "precision": 0.4062,
-      "recall": 0.661,
-      "f1_score": 0.5032,
-      "support": 118
+      "precision": 0.4494,
+      "recall": 0.6957,
+      "f1_score": 0.5461,
+      "support": 115
     },
     "HIGH RISK": {
-      "precision": 0.5211,
-      "recall": 0.6416,
-      "f1_score": 0.5751,
-      "support": 173
+      "precision": 0.5619,
+      "recall": 0.6527,
+      "f1_score": 0.6039,
+      "support": 167
     },
     "SEVERE RISK": {
-      "precision": 0.9603,
-      "recall": 0.8721,
-      "f1_score": 0.9141,
-      "support": 555
+      "precision": 0.9594,
+      "recall": 0.8925,
+      "f1_score": 0.9247,
+      "support": 530
     }
   },
   "confusion_matrix": [
     [
       278,
-      70,
-      6,
+      59,
+      3,
       0
     ],
     [
-      12,
-      78,
-      28,
-      0
+      8,
+      80,
+      25,
+      2
     ],
     [
       1,
-      41,
-      111,
-      20
+      39,
+      109,
+      18
     ],
     [
       0,
-      3,
-      68,
-      484
+      0,
+      57,
+      473
     ]
   ],
   "class_labels": [
@@ -78,34 +78,99 @@
     "HIGH RISK",
     "SEVERE RISK"
   ],
-  "test_samples": 1200,
+  "test_samples": 1152,
   "hyperparameters": {
     "memory": null,
-    "steps": "[('scaler', StandardScaler()), ('clf', SVC(C=2.0, class_weight='balanced', probability=True, random_state=42))]",
+    "steps": "[('scaler', StandardScaler()), ('clf', LogisticRegression(C=1.5, class_weight='balanced', max_iter=1200,\n                   random_state=42))]",
     "transform_input": "('X_val',)",
     "verbose": false,
     "scaler": "StandardScaler()",
-    "clf": "SVC(C=2.0, class_weight='balanced', probability=True, random_state=42)",
+    "clf": "LogisticRegression(C=1.5, class_weight='balanced', max_iter=1200,\n                   random_state=42)",
     "scaler__copy": true,
     "scaler__with_mean": true,
     "scaler__with_std": true,
-    "clf__C": 2.0,
+    "clf__C": 1.5,
     "clf__class_weight": "balanced",
-    "clf__kernel": "rbf",
-    "clf__max_iter": -1
+    "clf__max_iter": 1200
   },
-  "high_recall": 0.6416,
-  "severe_recall": 0.8721,
-  "high_severe_recall_avg": 0.7568,
-  "dangerous_missed_count": 45,
-  "dangerous_total_count": 728,
-  "dangerous_fnr": 0.0618,
+  "high_recall": 0.6527,
+  "severe_recall": 0.8925,
+  "high_severe_recall_avg": 0.7726,
+  "dangerous_missed_count": 40,
+  "dangerous_total_count": 697,
+  "dangerous_fnr": 0.0574,
   "baseline_logistic_regression": {
-    "accuracy": 0.7983,
-    "macro_f1": 0.7194,
-    "balanced_accuracy": 0.7452
+    "accuracy": 0.816,
+    "macro_f1": 0.7404,
+    "balanced_accuracy": 0.7646
   },
-  "feature_importances": [],
+  "feature_importances": [
+    {
+      "feature": "humidity_pct",
+      "label": "Relative Humidity (%)",
+      "importance": 0.2248
+    },
+    {
+      "feature": "dew_point_depression_c",
+      "label": "Dew Point Spread (T \u2212 Td)",
+      "importance": 0.1716
+    },
+    {
+      "feature": "stagnation_index",
+      "label": "Air Stagnation Index",
+      "importance": 0.1612
+    },
+    {
+      "feature": "vapour_pressure_deficit_hpa",
+      "label": "Vapour Pressure Deficit (hPa)",
+      "importance": 0.0945
+    },
+    {
+      "feature": "cooling_window",
+      "label": "Radiative Cooling Window",
+      "importance": 0.0852
+    },
+    {
+      "feature": "dew_point_c",
+      "label": "Dew Point (\u00b0C)",
+      "importance": 0.081
+    },
+    {
+      "feature": "temperature_c",
+      "label": "Temperature (\u00b0C)",
+      "importance": 0.0715
+    },
+    {
+      "feature": "winter_peak",
+      "label": "Peak Winter Season (Dec\u2013Jan)",
+      "importance": 0.0447
+    },
+    {
+      "feature": "wind_speed_kmh",
+      "label": "Wind Speed (km/h)",
+      "importance": 0.0202
+    },
+    {
+      "feature": "hour_sin",
+      "label": "Time of Day (Cyclical sin)",
+      "importance": 0.0155
+    },
+    {
+      "feature": "pressure_hpa",
+      "label": "Atmospheric Pressure (hPa)",
+      "importance": 0.0112
+    },
+    {
+      "feature": "pressure_anomaly_hpa",
+      "label": "Pressure Anomaly (hPa)",
+      "importance": 0.0112
+    },
+    {
+      "feature": "hour_cos",
+      "label": "Time of Day (Cyclical cos)",
+      "importance": 0.0076
+    }
+  ],
   "shap_global": {
     "available": false,
     "method": "unsupported_for_tree_explainer",
@@ -113,91 +178,91 @@
   },
   "feature_stats": {
     "temperature_c": {
-      "mean": 13.04,
-      "std": 5.5175,
-      "median": 12.91,
-      "p05": 4.069,
-      "p95": 22.3405
+      "mean": 13.0559,
+      "std": 5.4652,
+      "median": 12.92,
+      "p05": 4.09,
+      "p95": 22.31
     },
     "dew_point_c": {
-      "mean": 9.03,
-      "std": 4.2747,
-      "median": 9.05,
-      "p05": 1.9695,
-      "p95": 16.0405
+      "mean": 9.0063,
+      "std": 4.2862,
+      "median": 9.03,
+      "p05": 1.97,
+      "p95": 16.05
     },
     "humidity_pct": {
-      "mean": 79.6389,
-      "std": 18.6425,
-      "median": 83.1,
-      "p05": 44.4,
+      "mean": 79.4651,
+      "std": 18.7282,
+      "median": 82.6,
+      "p05": 43.93,
       "p95": 100.0
     },
     "wind_speed_kmh": {
-      "mean": 5.8596,
-      "std": 3.5852,
-      "median": 5.51,
-      "p05": 0.68,
-      "p95": 12.3315
+      "mean": 5.8995,
+      "std": 3.5543,
+      "median": 5.61,
+      "p05": 0.76,
+      "p95": 12.207
     },
     "pressure_hpa": {
-      "mean": 1017.6735,
-      "std": 4.1598,
-      "median": 1017.7,
-      "p05": 1010.9,
-      "p95": 1024.5
+      "mean": 1017.6492,
+      "std": 4.2211,
+      "median": 1017.6,
+      "p05": 1010.8,
+      "p95": 1024.6
     },
     "dew_point_depression_c": {
-      "mean": 4.01,
-      "std": 4.2701,
-      "median": 2.81,
+      "mean": 4.0495,
+      "std": 4.2994,
+      "median": 2.91,
       "p05": 0.0,
-      "p95": 12.411
+      "p95": 12.6
     },
     "stagnation_index": {
-      "mean": 0.4287,
-      "std": 0.2104,
-      "median": 0.3932,
-      "p05": 0.1395,
-      "p95": 0.8307
+      "mean": 0.4254,
+      "std": 0.2089,
+      "median": 0.3872,
+      "p05": 0.1389,
+      "p95": 0.8196
     },
     "vapour_pressure_deficit_hpa": {
-      "mean": 3.9622,
-      "std": 4.5239,
-      "median": 2.5522,
+      "mean": 3.9748,
+      "std": 4.5024,
+      "median": 2.5991,
       "p05": 0.0,
-      "p95": 12.9722
+      "p95": 13.0633
     },
     "pressure_anomaly_hpa": {
-      "mean": 2.6735,
-      "std": 4.1598,
-      "median": 2.7,
-      "p05": -4.1,
-      "p95": 9.5
+      "mean": 2.6492,
+      "std": 4.2211,
+      "median": 2.6,
+      "p05": -4.2,
+      "p95": 9.6
     },
     "cooling_window": {
-      "mean": 0.5387,
-      "std": 0.4985,
+      "mean": 0.5416,
+      "std": 0.4983,
       "median": 1.0,
       "p05": 0.0,
       "p95": 1.0
     },
     "hour_sin": {
-      "mean": 0.0023,
-      "std": 0.702,
+      "mean": 0.0002,
+      "std": 0.6987,
       "median": 0.0,
       "p05": -0.9659,
       "p95": 0.9659
     },
     "hour_cos": {
-      "mean": 0.0044,
-      "std": 0.7123,
-      "median": -0.0,
+      "mean": 0.0117,
+      "std": 0.7155,
+      "median": 0.0,
       "p05": -0.9659,
       "p95": 0.9659
     },
     "winter_peak": {
-      "mean": 0.6135,
+      "mean": 0.6134,
       "std": 0.487,
       "median": 1.0,
       "p05": 0.0,
@@ -205,24 +270,34 @@
     }
   },
   "metadata": {
-    "model_name": "SVM (RBF)",
+    "model_name": "Logistic Regression",
     "model_type": "Pipeline",
-    "model_version": "svm_rbf-v2.0-20261219",
-    "trained_at_utc": "2026-12-19T10:56:36.059635+00:00",
+    "model_version": "logistic_regression-v2.0-20261220",
+    "trained_at_utc": "2026-12-20T10:00:38.173966+00:00",
     "dataset_path": "sample_weather.csv",
-    "dataset_version": "winter-v1-6000rows",
+    "dataset_version": "winter-20261220-5759r-ae68cc2b",
+    "data_quality_summary": {
+      "initial_rows": 6000,
+      "clean_rows": 5759,
+      "duplicates_removed": 241,
+      "invalid_timestamps": 0,
+      "outliers_flagged": {},
+      "geo_mismatches": 0,
+      "contains_synthetic_data": true
+    },
+    "smote_applied_on_train_only": false,
     "data_sources": [
       "synthetic_physics_based"
     ],
-    "total_samples": 6000,
-    "train_samples": 4800,
-    "test_samples": 1200,
+    "total_samples": 5759,
+    "train_samples": 4607,
+    "test_samples": 1152,
     "temporal_validation_used": true,
     "class_distribution": {
-      "LOW RISK": 1767,
-      "MODERATE RISK": 592,
-      "HIGH RISK": 866,
-      "SEVERE RISK": 2775
+      "LOW RISK": 1700,
+      "MODERATE RISK": 575,
+      "HIGH RISK": 834,
+      "SEVERE RISK": 2650
     },
     "raw_features": [
       "temperature_c",
@@ -255,16 +330,16 @@
       "cv_5fold_macro_f1_mean": 0.15,
       "calibration_score": 0.1
     },
-    "selection_rationale": "Selected SVM (RBF) (score=0.7558) over 5 other candidates based on HIGH/SEVERE recall (0.757), Macro F1 (0.714), dangerous fog FNR (0.062), 5-fold CV Macro F1 (0.707), and log loss (0.434).",
+    "selection_rationale": "Selected Logistic Regression (score=0.7712) over 5 other candidates based on HIGH/SEVERE recall (0.773), Macro F1 (0.740), dangerous fog FNR (0.057), 5-fold CV Macro F1 (0.718), and log loss (0.419).",
     "leakage_audit_passed": true,
     "visibility_excluded_from_features": true,
     "random_state": 42,
     "models_compared": [
-      "SVM (RBF)",
       "Logistic Regression",
+      "SVM (RBF)",
       "Random Forest",
-      "XGBoost",
       "Gradient Boosting",
+      "XGBoost",
       "Decision Tree"
     ],
     "notes": "Measured visibility is strictly excluded from model features to prevent target leakage. Metrics reflect performance on the bundled synthetic physics-based dataset and are NOT claims of field-validated real-world meteorological forecasting accuracy."

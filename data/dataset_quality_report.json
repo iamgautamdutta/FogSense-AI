@@ -1,0 +1,56 @@
+{
+  "generated_at_utc": "2026-12-20T09:59:24.594618+00:00",
+  "dataset_version": "winter-20261220-5759r-ae68cc2b",
+  "initial_rows": 6000,
+  "clean_rows": 5759,
+  "duplicates_removed": 241,
+  "rows_dropped_missing_core": 0,
+  "invalid_timestamps": 0,
+  "outliers_flagged": {},
+  "outliers_dropped": false,
+  "geo_mismatches": 0,
+  "missing_values_before": {},
+  "missing_values_after": {
+    "wind_direction_deg": 5759,
+    "cloud_cover_pct": 5759,
+    "precipitation_mm": 5759
+  },
+  "data_sources": [
+    "synthetic_physics_based"
+  ],
+  "contains_synthetic_data": true,
+  "verified_observed_rows": 0,
+  "units": {
+    "temperature_c": "degC",
+    "dew_point_c": "degC",
+    "humidity_pct": "%",
+    "wind_speed_kmh": "km/h",
+    "wind_direction_deg": "deg",
+    "pressure_hpa": "hPa",
+    "cloud_cover_pct": "%",
+    "precipitation_mm": "mm",
+    "visibility_m": "m"
+  },
+  "schema_columns": [
+    "timestamp",
+    "city",
+    "latitude",
+    "longitude",
+    "station_id",
+    "month",
+    "hour_of_day",
+    "temperature_c",
+    "dew_point_c",
+    "humidity_pct",
+    "wind_speed_kmh",
+    "wind_direction_deg",
+    "pressure_hpa",
+    "cloud_cover_pct",
+    "precipitation_mm",
+    "visibility_m",
+    "risk_level",
+    "data_source",
+    "observation_quality"
+  ],
+  "operational_thresholds_note": "Visibility bands (<200m / 200-500m / 500-1000m / >=1000m) are project-specific operational thresholds informed by IMD/WMO references, not universal meteorological standards."
+}

@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "generated_at_utc": "2026-12-20T10:14:36.290952+00:00",
+  "model_type": "RandomForestRegressor(target=log1p(visibility_m))",
+  "prediction_kind": "model_estimated_visibility_m",
+  "is_measured_visibility": false,
+  "dataset_version": "winter-20261220-5759r-ae68cc2b",
+  "data_sources": [
+    "synthetic_physics_based"
+  ],
+  "real_world_verified_only": false,
+  "train_samples": 4607,
+  "test_samples": 1152,
+  "leakage_audit_passed": true,
+  "metrics_random_split": {
+    "log_r2": 0.9184,
+    "log_rmse": 0.4911,
+    "rmse_meters": 1240.7,
+    "mae_meters": 525.9,
+    "median_ae_meters": 82.7
+  },
+  "metrics_chronological_split": {
+    "rmse_meters": 1167.8,
+    "mae_meters": 474.8
+  },
+  "notes": "Experimental visibility estimate ONLY. NEVER display as measured visibility. Metrics reflect synthetic physics-based data, NOT real-world field validation."
+}

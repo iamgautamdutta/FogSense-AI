@@ -175,7 +175,7 @@ should_run = submitted or st.session_state.pop("force_rerun_pred", False) or "la
 if should_run:
     api = APIGatewayClient()
     alert_res = None
-    with st.spinner("Running Random Forest fog severity prediction..."):
+    with st.spinner("Running selected ML fog severity prediction..."):
         if api.enabled and submitted:
             try:
                 api_resp = api.predict(
@@ -231,6 +231,8 @@ with col_result:
         )
     if pred.get("explanation_narrative"):
         st.info(pred["explanation_narrative"])
+    if pred.get("explanation_narrative_hi"):
+        st.caption(f"**हिंदी सारांश:** {pred['explanation_narrative_hi']}")
     render_factor_explanations(pred.get("factor_explanations", []))
     if pred.get("explanation_disclaimer"):
         st.caption(pred["explanation_disclaimer"])
@@ -245,11 +247,11 @@ with c1:
 with c2:
     st.plotly_chart(make_probability_bar_chart(pred["probabilities"]), width="stretch")
 
-# Multi-Horizon Fog Forecast (Current, +1h, +3h, +6h, +12h)
+# Multi-Horizon Fog Forecast (Current, +1h, +3h, +6h, +12h, +24h)
 st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)
-st.markdown('<div class="fs-section-title">Multi-Horizon Fog Forecast (Current → +12 Hours)</div>', unsafe_allow_html=True)
+st.markdown('<div class="fs-section-title">Multi-Horizon Fog Forecast (Current → +24 Hours)</div>', unsafe_allow_html=True)
 with st.spinner(f"Computing multi-horizon forecast for {city}..."):
-    fc = forecast_fog_horizons(city, horizons=[0, 1, 3, 6, 12])
+    fc = forecast_fog_horizons(city, horizons=[0, 1, 3, 6, 12, 24])
 if not fc.get("error") and not fc["forecast_df"].empty:
     st.plotly_chart(make_multi_horizon_forecast_chart(fc["forecast_df"], fc["city"]), width="stretch", theme=None)
     st.caption(

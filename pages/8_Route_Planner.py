@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import html
+import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from config import CITIES, DEFAULT_ROUTES, RISK_COLORS
-from services.route_service import format_trip_brief_markdown, plan_corridor_trip
+from services.route_service import assess_route_segments, format_trip_brief_markdown, plan_corridor_trip
 from ui.charts import make_corridor_timeline_heatmap
 from ui.components import (
     render_hero,
@@ -140,3 +142,68 @@ if plan.get("spatial_caveat"):
         f"**Journey Exposure Index (24h avg):** `{plan.get('journey_exposure_index', 0)} / 100` · "
         f"**Estimated Risk Caveat:** {plan['spatial_caveat']}"
     )
+
+# Corridor Road-Segment Regional Risk Assessment (honest endpoint vs interpolated labeling)
+st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)
+st.markdown('<div class="fs-section-title">Corridor Road-Segment Risk Estimate</div>', unsafe_allow_html=True)
+seg_offset = st.slider("Inspect Departure Offset (hours ahead)", min_value=0, max_value=12, value=0, key="rp_seg_offset")
+seg_report = assess_route_segments(origin, dest, departure_offset_hours=int(seg_offset))
+if not seg_report.get("error"):
+    segs = seg_report["segments"]
+    seg_df = seg_report["segments_df"]
+    m_col, t_col = st.columns([1.15, 1.35])
+    with m_col:
+        fig_seg = go.Figure()
+        fig_seg.add_trace(
+            go.Scattergeo(
+                lat=seg_df["latitude"],
+                lon=seg_df["longitude"],
+                mode="lines+markers+text",
+                line=dict(width=3, color="#38BDF8"),
+                marker=dict(
+                    size=[14 if b != "interpolated_regional_estimate" else 10 for b in seg_df["data_basis"]],
+                    color=[RISK_COLORS.get(r, "#38BDF8") for r in seg_df["predicted_risk"]],
+                    line=dict(width=1.5, color="#FFFFFF"),
+                ),
+                text=[f"km {k}" for k in seg_df["km_marker"]],
+                textposition="top right",
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Risk: %{customdata[1]} (Score %{customdata[2]}/100)<br>"
+                    "Basis: %{customdata[3]}<extra></extra>"
+                ),
+                customdata=seg_df[["location", "predicted_risk", "risk_score_0_100", "data_basis"]].to_numpy(),
+            )
+        )
+        fig_seg.update_geos(
+            fitbounds="locations",
+            visible=True,
+            showcountries=True,
+            countrycolor="rgba(148,163,184,0.45)",
+            showland=True,
+            landcolor="rgba(30,41,59,0.22)",
+            bgcolor="rgba(0,0,0,0)",
+        )
+        fig_seg.update_layout(
+            height=300,
+            margin=dict(l=0, r=0, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+        )
+        st.plotly_chart(fig_seg, width="stretch", theme=None)
+    with t_col:
+        st.caption(
+            f"**Overall Regional Score:** `{seg_report['overall_route_risk_score']} / 100` · "
+            f"Worst Segment: **`{seg_report['overall_risk_level']}`**"
+        )
+        show_seg = seg_df[["km_marker", "location", "predicted_risk", "risk_score_0_100", "measured_visibility_m", "data_basis"]].rename(
+            columns={
+                "km_marker": "KM",
+                "location": "Segment",
+                "predicted_risk": "Est. Risk",
+                "risk_score_0_100": "Score",
+                "measured_visibility_m": "Measured Vis (m)",
+                "data_basis": "Data Basis",
+            }
+        )
+        st.dataframe(show_seg, width="stretch", hide_index=True)
+    st.caption(seg_report["disclaimer"])

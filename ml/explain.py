@@ -20,6 +20,48 @@ from ml.preprocessing import FEATURE_LABELS, RISK_LABELS, _humanize_factor, expl
 
 logger = logging.getLogger(__name__)
 
+# Pure Hindi (Devanagari) labels for bilingual Explainable AI outputs
+FEATURE_LABELS_HI: Dict[str, str] = {
+    "temperature_c": "तापमान (°C)",
+    "dew_point_c": "ओस बिंदु (°C)",
+    "humidity_pct": "सापेक्ष आर्द्रता (%)",
+    "wind_speed_kmh": "हवा की गति (km/h)",
+    "pressure_hpa": "वायुमंडलीय दबाव (hPa)",
+    "dew_point_depression_c": "तापमान और ओस बिंदु का अंतर",
+    "stagnation_index": "वायु ठहराव सूचकांक",
+    "vapour_pressure_deficit_hpa": "वाष्प दाब कमी",
+    "pressure_anomaly_hpa": "दबाव विचलन",
+    "cooling_window": "रात और सुबह की ठंडक अवधि",
+    "hour_sin": "दिन का समय",
+    "hour_cos": "दिन का समय",
+    "winter_peak": "सर्दियों का चरम मौसम (दिसंबर–जनवरी)",
+}
+
+RISK_LABELS_HI: Dict[str, str] = {
+    "LOW RISK": "कम जोखिम",
+    "MODERATE RISK": "मध्यम जोखिम",
+    "HIGH RISK": "उच्च जोखिम",
+    "SEVERE RISK": "गंभीर जोखिम",
+}
+
+
+def _enrich_factors_hi(factors: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Attach pure Hindi (Devanagari) label and summary to each factor dict."""
+    enriched: List[Dict[str, Any]] = []
+    for f in factors:
+        col = str(f.get("feature", ""))
+        label_hi = FEATURE_LABELS_HI.get(col, str(f.get("label", col)))
+        val = f.get("value")
+        direction = f.get("direction", "neutral")
+        if direction == "increases":
+            summary_hi = f"{label_hi} ({val}) कोहरे के जोखिम को बढ़ाने में योगदान देता है।"
+        elif direction == "decreases":
+            summary_hi = f"{label_hi} ({val}) कोहरे के जोखिम को कम रखने में सहायक है।"
+        else:
+            summary_hi = f"{label_hi} ({val}) सामान्य शीतकालीन स्तर के आसपास है; इसका प्रभाव सीमित है।"
+        enriched.append({**f, "label_hi": label_hi, "summary_hi": summary_hi})
+    return enriched
+
 
 def _unwrap_estimator(model: Any) -> Tuple[Any, bool]:
     """Return base estimator and whether it is inside a Pipeline."""
@@ -110,31 +152,37 @@ def explain_with_shap(
                     )
                 )
             items.sort(key=lambda x: x[0], reverse=True)
-            top_factors = [x[1] for x in items[:top_k]]
+            top_factors = _enrich_factors_hi([x[1] for x in items[:top_k]])
             return {
                 "method": "shap_tree_explainer",
                 "shap_available": True,
                 "factors": top_factors,
                 "narrative": build_natural_language_explanation(pred_label, top_factors),
+                "narrative_hi": build_natural_language_explanation_hi(pred_label, top_factors),
                 "disclaimer": "SHAP attributions show model contribution on these inputs, not proof of physical causation.",
+                "disclaimer_hi": "ये मान केवल इस मॉडल के इनपुट योगदान को दर्शाते हैं, भौतिक कारण का प्रमाण नहीं हैं।",
             }
         except Exception as exc:
             logger.debug("SHAP TreeExplainer failed; using perturbation fallback: %s", exc)
 
     # Graceful fallback for SVM / LogisticRegression / sklearn GBC or SHAP runtime errors
-    fallback_factors = explain_single_prediction(
-        model=model,
-        feature_row=feature_row,
-        baseline_medians=baseline_medians,
-        predicted_class_idx=predicted_class_idx,
-        top_k=top_k,
+    fallback_factors = _enrich_factors_hi(
+        explain_single_prediction(
+            model=model,
+            feature_row=feature_row,
+            baseline_medians=baseline_medians,
+            predicted_class_idx=predicted_class_idx,
+            top_k=top_k,
+        )
     )
     return {
         "method": "local_perturbation_fallback",
         "shap_available": False,
         "factors": fallback_factors,
         "narrative": build_natural_language_explanation(pred_label, fallback_factors),
+        "narrative_hi": build_natural_language_explanation_hi(pred_label, fallback_factors),
         "disclaimer": "Local sensitivity shows how shifting each input to the training median changes predicted probability.",
+        "disclaimer_hi": "स्थानीय संवेदनशीलता दर्शाती है कि प्रत्येक इनपुट को सामान्य स्तर पर ले जाने से अनुमान की संभावना कैसे बदलती है।",
     }
 
 
@@ -222,3 +270,21 @@ def build_natural_language_explanation(risk_label: str, factors: List[Dict[str, 
         if len(names) >= 2
         else f"Fog risk is LOW, supported mainly by {names[0]}."
     )
+
+
+def build_natural_language_explanation_hi(risk_label: str, factors: List[Dict[str, Any]]) -> str:
+    """Summarize top model drivers in clear pure Hindi (Devanagari)."""
+    risk_hi = RISK_LABELS_HI.get(risk_label, risk_label)
+    if not factors:
+        return f"कोहरे का अनुमानित जोखिम {risk_hi} है।"
+    top = factors[:3]
+    names_hi = [
+        str(f.get("label_hi") or FEATURE_LABELS_HI.get(str(f.get("feature", "")), str(f.get("label", "")))).split(" (")[0]
+        for f in top
+    ]
+    joined = ", ".join(names_hi[:-1]) + " और " + names_hi[-1] if len(names_hi) >= 2 else names_hi[0]
+    if risk_label in {"HIGH RISK", "SEVERE RISK"}:
+        return f"कोहरे का जोखिम {risk_hi} है, जिसका मुख्य कारण {joined} है (यह मॉडल का योगदान है, भौतिक कारण का प्रमाण नहीं)।"
+    if risk_label == "MODERATE RISK":
+        return f"कोहरे का जोखिम {risk_hi} है — {joined} के मिले-जुले संकेत हैं, इसलिए सतर्क होकर यात्रा करें।"
+    return f"कोहरे का जोखिम {risk_hi} है, जिसे मुख्य रूप से अनुकूल {joined} का समर्थन मिला है।"

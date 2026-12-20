@@ -19,6 +19,8 @@ htmlcov/
 data/local_history.json
 data/local_alerts.json
 data/local_weather_cache.json
+data/local_preferences.json
+data/local_forecast_log.json
 *.log
 
 # Build artifacts

@@ -55,6 +55,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from config import DEFAULT_MODEL_PATH, METRICS_PATH, MODELS_DIR, SAMPLE_DATASET_PATH
+from ml.data_pipeline import clean_and_validate_dataset, save_dataset_quality_report
 from ml.dataset_builder import generate_synthetic_winter_dataset
 from ml.preprocessing import (
     ENGINEERED_FEATURES,
@@ -184,6 +185,52 @@ def _compute_safety_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str,
     }
 
 
+def apply_training_smote(
+    X_train: pd.DataFrame,
+    y_train: np.ndarray,
+    k_neighbors: int = 5,
+    random_state: int = 42,
+) -> Tuple[pd.DataFrame, np.ndarray]:
+    """Pure-NumPy SMOTE-style minority interpolation applied ONLY to training data.
+
+    Brings minority classes up to the median-to-max gap (capped at majority count)
+    without adding external dependencies or touching validation/test splits.
+    """
+    rng = np.random.default_rng(random_state)
+    X_arr = X_train.to_numpy(dtype=float)
+    y_arr = np.asarray(y_train, dtype=int)
+    classes, counts = np.unique(y_arr, return_counts=True)
+    if len(classes) <= 1:
+        return X_train, y_train
+    target_count = int(counts.max())
+    synthetic_X: List[np.ndarray] = [X_arr]
+    synthetic_y: List[np.ndarray] = [y_arr]
+
+    from sklearn.neighbors import NearestNeighbors
+
+    for cls, cnt in zip(classes, counts):
+        need = target_count - int(cnt)
+        if need <= 0 or cnt < 2:
+            continue
+        cls_pts = X_arr[y_arr == cls]
+        n_nbrs = min(k_neighbors + 1, len(cls_pts))
+        nn = NearestNeighbors(n_neighbors=n_nbrs).fit(cls_pts)
+        indices = nn.kneighbors(cls_pts, return_distance=False)
+        gen = np.empty((need, X_arr.shape[1]), dtype=float)
+        for i in range(need):
+            src_i = int(rng.integers(0, len(cls_pts)))
+            nbr_choices = indices[src_i][1:] if n_nbrs > 1 else [src_i]
+            nbr_i = int(nbr_choices[int(rng.integers(0, len(nbr_choices)))])
+            alpha = float(rng.random())
+            gen[i] = cls_pts[src_i] + alpha * (cls_pts[nbr_i] - cls_pts[src_i])
+        synthetic_X.append(gen)
+        synthetic_y.append(np.full(need, cls, dtype=int))
+
+    X_res = pd.DataFrame(np.vstack(synthetic_X), columns=X_train.columns)
+    y_res = np.concatenate(synthetic_y)
+    return X_res, y_res
+
+
 def _evaluate_single_model(
     name: str,
     model: Any,
@@ -196,13 +243,23 @@ def _evaluate_single_model(
     X_temp_test: pd.DataFrame | None,
     y_temp_test: np.ndarray | None,
     random_state: int = 42,
+    use_smote: bool = False,
 ) -> Tuple[Dict[str, Any], Any]:
     """Train, cross-validate, time, and evaluate one candidate model."""
+    from sklearn.base import clone
+
     label_indices = list(range(len(RISK_LABELS)))
 
-    # 1. Fit & time training
+    # 1. Optional training-only SMOTE (NEVER touches test or CV val folds!)
+    fit_X, fit_y = (
+        apply_training_smote(X_train, y_train, random_state=random_state)
+        if use_smote
+        else (X_train, y_train)
+    )
+
+    # Fit & time training
     t0 = time.perf_counter()
-    model.fit(X_train, y_train)
+    model.fit(fit_X, fit_y)
     train_time_ms = (time.perf_counter() - t0) * 1000.0
 
     # 2. Time inference on held-out test set
@@ -251,17 +308,34 @@ def _evaluate_single_model(
 
     # 5. Stratified 5-fold CV Macro F1 on training split only (test untouched!)
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=random_state)
-    cv_f1 = cross_val_score(model, X_train, y_train, cv=cv, scoring="f1_macro", n_jobs=-1)
-    cv_acc = cross_val_score(model, X_train, y_train, cv=cv, scoring="accuracy", n_jobs=-1)
+    if use_smote:
+        # Strict per-fold SMOTE inside CV so validation folds stay completely untouched
+        cv_f1_list: List[float] = []
+        cv_acc_list: List[float] = []
+        for tr_i, va_i in cv.split(X_train, y_train):
+            fx, fy = apply_training_smote(X_train.iloc[tr_i], y_train[tr_i], random_state=random_state)
+            fold_model = clone(model)
+            fold_model.fit(fx, fy)
+            f_pred = fold_model.predict(X_train.iloc[va_i])
+            cv_f1_list.append(float(f1_score(y_train[va_i], f_pred, average="macro", zero_division=0)))
+            cv_acc_list.append(float(accuracy_score(y_train[va_i], f_pred)))
+        cv_f1 = np.asarray(cv_f1_list)
+        cv_acc = np.asarray(cv_acc_list)
+    else:
+        cv_f1 = cross_val_score(model, X_train, y_train, cv=cv, scoring="f1_macro", n_jobs=-1)
+        cv_acc = cross_val_score(model, X_train, y_train, cv=cv, scoring="accuracy", n_jobs=-1)
 
     # 6. Chronological temporal validation (when timestamps exist)
     temporal_macro_f1 = None
     temporal_acc = None
     if X_temp_train is not None and X_temp_test is not None and len(X_temp_test) > 20:
-        from sklearn.base import clone
-
         temp_model = clone(model)
-        temp_model.fit(X_temp_train, y_temp_train)
+        tx, ty = (
+            apply_training_smote(X_temp_train, y_temp_train, random_state=random_state)
+            if use_smote and y_temp_train is not None
+            else (X_temp_train, y_temp_train)
+        )
+        temp_model.fit(tx, ty)
         ty_pred = temp_model.predict(X_temp_test)
         temporal_macro_f1 = round(float(f1_score(y_temp_test, ty_pred, average="macro", zero_division=0)), 4)
         temporal_acc = round(float(accuracy_score(y_temp_test, ty_pred)), 4)
@@ -347,12 +421,18 @@ def run_benchmark(
     random_state: int = 42,
     test_size: float = 0.2,
     regenerate: bool = False,
+    use_smote: bool = False,
+    save_quality_report: bool = True,
 ) -> Dict[str, Any]:
     """Run fair benchmarking across all candidate models and persist the selected winner."""
     if regenerate or not dataset_path.exists():
-        df = generate_synthetic_winter_dataset(n_samples=6000, seed=random_state, output_path=dataset_path)
+        raw_df = generate_synthetic_winter_dataset(n_samples=6000, seed=random_state, output_path=dataset_path)
     else:
-        df = pd.read_csv(dataset_path)
+        raw_df = pd.read_csv(dataset_path)
+
+    df, quality_report = clean_and_validate_dataset(raw_df)
+    if save_quality_report:
+        save_dataset_quality_report(quality_report)
 
     if "risk_level" not in df.columns:
         if "visibility_m" not in df.columns:
@@ -410,6 +490,7 @@ def run_benchmark(
             X_temp_test=X_temp_test,
             y_temp_test=y_temp_test,
             random_state=random_state,
+            use_smote=use_smote,
         )
         results.append(res)
         fitted_models[name] = fitted
@@ -465,7 +546,17 @@ def run_benchmark(
         "model_version": model_version,
         "trained_at_utc": trained_at,
         "dataset_path": dataset_path.name,
-        "dataset_version": f"winter-v1-{len(df)}rows",
+        "dataset_version": quality_report["dataset_version"],
+        "data_quality_summary": {
+            "initial_rows": quality_report["initial_rows"],
+            "clean_rows": quality_report["clean_rows"],
+            "duplicates_removed": quality_report["duplicates_removed"],
+            "invalid_timestamps": quality_report["invalid_timestamps"],
+            "outliers_flagged": quality_report["outliers_flagged"],
+            "geo_mismatches": quality_report["geo_mismatches"],
+            "contains_synthetic_data": quality_report["contains_synthetic_data"],
+        },
+        "smote_applied_on_train_only": bool(use_smote),
         "data_sources": data_sources,
         "total_samples": int(len(df)),
         "train_samples": int(len(X_train)),
@@ -512,6 +603,8 @@ def run_benchmark(
         "generated_at_utc": trained_at,
         "selected_model": winner_name,
         "selected_version": model_version,
+        "dataset_version": quality_report["dataset_version"],
+        "smote_applied_on_train_only": bool(use_smote),
         "selection_weights": SELECTION_WEIGHTS,
         "selection_rationale": metadata["selection_rationale"],
         "data_sources": data_sources,
@@ -563,12 +656,14 @@ def main() -> None:
     parser.add_argument("--dataset", type=Path, default=SAMPLE_DATASET_PATH)
     parser.add_argument("--output", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--regenerate", action="store_true")
+    parser.add_argument("--use-smote", action="store_true", help="Apply SMOTE strictly inside training folds.")
     args = parser.parse_args()
 
     report = run_benchmark(
         dataset_path=args.dataset,
         model_output_path=args.output,
         regenerate=args.regenerate,
+        use_smote=args.use_smote,
     )
     print("\n=== FogSense AI Multi-Model Benchmark Leaderboard ===")
     for rank, row in enumerate(report["leaderboard"], start=1):

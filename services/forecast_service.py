@@ -1,23 +1,27 @@
-"""Multi-horizon fog severity forecasting service (Current, +1h, +3h, +6h, +12h).
+"""Multi-horizon fog severity forecasting service (Current, +1h, +3h, +6h, +12h, +24h).
 
 Feeds Open-Meteo hourly forecast weather inputs through the selected ML pipeline.
 Clearly separates OBSERVED current weather from FORECAST future weather inputs.
+Tracks prediction errors only when actual observed visibility/risk arrives.
 Never claims forecasting accuracy without temporal validation.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from config import RISK_RANK
+from config import DATA_DIR, RISK_RANK
 from ml.predict import predict_fog_risk
-from ml.preprocessing import compute_dew_point_c
+from ml.preprocessing import classify_visibility_band, compute_dew_point_c
 from services.weather_service import get_city_weather
 
-DEFAULT_HORIZONS: List[int] = [0, 1, 3, 6, 12]
+DEFAULT_HORIZONS: List[int] = [0, 1, 3, 6, 12, 24]
+FORECAST_LOG_PATH = DATA_DIR / "local_forecast_log.json"
 
 
 def _age_minutes(iso_ts: Optional[str]) -> Optional[float]:
@@ -141,6 +145,9 @@ def forecast_fog_horizons(
                 ),
                 "selected_model_name": pred.get("selected_model_name", "unknown"),
                 "model_version": pred.get("model_version", "unknown"),
+                "top_factors": [f.get("label") for f in pred.get("factor_explanations", [])[:3]],
+                "explanation_narrative": pred.get("explanation_narrative", ""),
+                "explanation_narrative_hi": pred.get("explanation_narrative_hi", ""),
             }
         )
 
@@ -183,4 +190,105 @@ def forecast_fog_horizons(
         "peak_future_risk": peak_risk,
         "peak_future_horizon": peak_horizon,
         "model_note": "Forecast probabilities reflect model output on Open-Meteo forecast weather inputs; not field-validated accuracy.",
+    }
+
+
+def _read_forecast_log(path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    target = path if path is not None else FORECAST_LOG_PATH
+    if not target.exists():
+        return []
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _write_forecast_log(records: List[Dict[str, Any]], path: Optional[Path] = None) -> None:
+    target = path if path is not None else FORECAST_LOG_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(records[-500:], indent=2, default=str), encoding="utf-8")
+
+
+def record_forecast_snapshot(
+    forecast_result: Dict[str, Any],
+    path: Optional[Path] = None,
+) -> int:
+    """Persist future forecast points for later error verification against real observations."""
+    points = forecast_result.get("points") or []
+    city = str(forecast_result.get("city", ""))
+    issued_at = str(forecast_result.get("fetched_at") or datetime.now(timezone.utc).isoformat())
+    records = _read_forecast_log(path)
+    added = 0
+    for pt in points:
+        if not pt.get("is_forecast"):
+            continue
+        records.append(
+            {
+                "city": city,
+                "issued_at_utc": issued_at,
+                "target_timestamp": str(pt.get("timestamp", "")),
+                "horizon_hours": int(pt.get("horizon_hours", 0)),
+                "predicted_risk": str(pt.get("predicted_risk", "")),
+                "predicted_rank": int(pt.get("risk_rank", 0)),
+                "confidence": float(pt.get("confidence", 0.0)),
+                "model_version": str(pt.get("model_version", "unknown")),
+                "data_kind": str(pt.get("data_kind", "")),
+                "observed_risk": None,
+                "observed_visibility_m": None,
+                "exact_match": None,
+                "tier_error": None,
+                "dangerous_missed": None,
+            }
+        )
+        added += 1
+    if added > 0:
+        _write_forecast_log(records, path)
+    return added
+
+
+def evaluate_forecast_errors(
+    city: str,
+    observed_timestamp: str,
+    observed_visibility_m: float,
+    path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Match stored forecasts (same city & hour) against a REAL observed visibility reading."""
+    records = _read_forecast_log(path)
+    target_key = str(observed_timestamp)[:13]
+    actual_risk = classify_visibility_band(float(observed_visibility_m))
+    actual_rank = RISK_RANK[actual_risk]
+    matched = 0
+    for rec in records:
+        if rec.get("city") != city or rec.get("observed_risk") is not None:
+            continue
+        if str(rec.get("target_timestamp", ""))[:13] != target_key:
+            continue
+        pred_rank = int(rec.get("predicted_rank", 0))
+        rec["observed_risk"] = actual_risk
+        rec["observed_visibility_m"] = round(float(observed_visibility_m), 1)
+        rec["exact_match"] = pred_rank == actual_rank
+        rec["tier_error"] = abs(pred_rank - actual_rank)
+        rec["dangerous_missed"] = actual_rank >= 2 and pred_rank <= 1
+        matched += 1
+    if matched > 0:
+        _write_forecast_log(records, path)
+
+    evaluated = [r for r in records if r.get("observed_risk") is not None]
+    if not evaluated:
+        return {
+            "matched_now": matched,
+            "total_evaluated": 0,
+            "exact_match_rate": None,
+            "mean_tier_error": None,
+            "dangerous_missed_count": 0,
+            "note": "No matched real observations yet; forecast accuracy cannot be reported.",
+        }
+    return {
+        "matched_now": matched,
+        "total_evaluated": len(evaluated),
+        "exact_match_rate": round(sum(1 for r in evaluated if r["exact_match"]) / len(evaluated), 4),
+        "mean_tier_error": round(sum(int(r["tier_error"]) for r in evaluated) / len(evaluated), 3),
+        "dangerous_missed_count": sum(1 for r in evaluated if r["dangerous_missed"]),
+        "note": "Computed strictly against recorded real observed visibility readings.",
     }
