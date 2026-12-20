@@ -11,9 +11,15 @@ from ml.predict import predict_fog_risk
 from ml.preprocessing import compute_dew_point_c
 from services.alert_service import evaluate_and_dispatch_alert
 from services.api_client import APIGatewayClient
+from services.forecast_service import forecast_fog_horizons
 from services.history_service import save_prediction
 from services.weather_service import get_city_weather
-from ui.charts import make_probability_bar_chart, make_risk_gauge, make_sensitivity_curve_chart
+from ui.charts import (
+    make_multi_horizon_forecast_chart,
+    make_probability_bar_chart,
+    make_risk_gauge,
+    make_sensitivity_curve_chart,
+)
 from ui.components import (
     render_factor_explanations,
     render_hero,
@@ -33,14 +39,14 @@ inject_theme()
 render_sidebar_brand()
 
 render_hero(
-    eyebrow="Machine Learning · Random Forest Classifier",
+    eyebrow="Machine Learning · Multi-Model Auto-Selection",
     title="AI Fog Severity Prediction",
     subtitle=(
-        "Test real weather observations, run one-click winter scenarios, and explore live What-If "
-        "sensitivity curves. Measured visibility is strictly excluded from model features."
+        "Test real weather observations, run one-click winter scenarios, explore live What-If "
+        "sensitivity curves, and forecast up to +12 hours. Measured visibility is strictly excluded."
     ),
     bg_image="ml_fog_science_web.jpg",
-    pills=["260-Tree Random Forest", "Zero Visibility Leakage", "What-If Simulator"],
+    pills=["6-Model Benchmark", "Zero Visibility Leakage", "SHAP + Multi-Horizon"],
 )
 render_mode_banner()
 
@@ -218,7 +224,16 @@ with col_result:
         st.success("Below alert threshold — no notification required.")
 
     st.markdown('<div class="fs-section-title" style="margin-top:0.8rem;">Why the Model Made This Prediction</div>', unsafe_allow_html=True)
+    if pred.get("selected_model_name") or pred.get("explanation_method"):
+        st.caption(
+            f"Active model: **`{pred.get('selected_model_name', 'selected_model')}`** (`{pred.get('model_version', '')}`) · "
+            f"Explainer: **`{pred.get('explanation_method', 'local_sensitivity')}`**"
+        )
+    if pred.get("explanation_narrative"):
+        st.info(pred["explanation_narrative"])
     render_factor_explanations(pred.get("factor_explanations", []))
+    if pred.get("explanation_disclaimer"):
+        st.caption(pred["explanation_disclaimer"])
 
     with st.expander("Inspect Engineered Feature Vector (No Visibility Included)"):
         st.json(pred.get("engineered_features", {}))
@@ -229,6 +244,21 @@ with c1:
     st.plotly_chart(make_risk_gauge(pred["risk_level"], pred["confidence"]), width="stretch")
 with c2:
     st.plotly_chart(make_probability_bar_chart(pred["probabilities"]), width="stretch")
+
+# Multi-Horizon Fog Forecast (Current, +1h, +3h, +6h, +12h)
+st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)
+st.markdown('<div class="fs-section-title">Multi-Horizon Fog Forecast (Current → +12 Hours)</div>', unsafe_allow_html=True)
+with st.spinner(f"Computing multi-horizon forecast for {city}..."):
+    fc = forecast_fog_horizons(city, horizons=[0, 1, 3, 6, 12])
+if not fc.get("error") and not fc["forecast_df"].empty:
+    st.plotly_chart(make_multi_horizon_forecast_chart(fc["forecast_df"], fc["city"]), width="stretch", theme=None)
+    st.caption(
+        f"Source: **{fc['source_label']}** · Observed at `{fc.get('observed_at')}` · "
+        f"Trend: **`{fc['trend']}`** · Peak future: **`{fc.get('peak_future_risk')}`** ({fc.get('peak_future_horizon')}). "
+        f"*{fc['model_note']}*"
+    )
+else:
+    st.warning("Hourly forecast data unavailable for this location.")
 
 # Interactive What-If Sensitivity Simulator
 st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)

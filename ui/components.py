@@ -17,7 +17,7 @@ def render_sidebar_brand() -> Dict:
     """Render sidebar logo, Light/Dark mode toggle, AWS status badge, and health drawer."""
     aws_status = get_aws_status()
     mode_label = aws_status["mode_label"]
-    dot_color = "#22C55E" if mode_label == "AWS LIVE" else "#EAB308"
+    dot_color = "#22C55E" if mode_label in {"AWS LIVE", "AWS CONNECTED"} else "#EAB308"
     logo_uri = get_asset_data_uri("fogsense_logo_clean.png")
     light = is_light_mode()
 
@@ -90,20 +90,20 @@ def render_sidebar_brand() -> Dict:
 
 
 def render_mode_banner(weather_is_live: Optional[bool] = None) -> None:
-    """Render honest status strip indicating AWS LIVE vs DEMO MODE and weather origin."""
+    """Render honest status strip indicating AWS CONNECTED vs DEMO MODE and weather origin."""
     aws_status = get_aws_status()
-    is_aws = aws_status["mode_label"] == "AWS LIVE"
+    is_aws = aws_status["mode_label"] in {"AWS LIVE", "AWS CONNECTED"}
     light = is_light_mode()
 
     if is_aws:
         left_txt = (
-            f'<b>AWS LIVE</b> — {aws_status["active_service_count"]} AWS service(s) active in '
+            f'<b>AWS CONNECTED</b> — {aws_status["active_service_count"]} AWS service(s) active in '
             f'<code>{html.escape(aws_status["region"])}</code>'
         )
         cls = "fs-banner fs-banner-live"
     else:
         left_txt = (
-            "<b>DEMO MODE</b> — AWS credentials not configured; running local Random Forest ML model &amp; local history store"
+            "<b>DEMO MODE</b> — AWS credentials not configured; running local selected ML model &amp; local history store"
         )
         cls = "fs-banner fs-banner-demo"
 

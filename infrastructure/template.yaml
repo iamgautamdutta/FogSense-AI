@@ -229,6 +229,57 @@ Resources:
             Method: GET
 
   # ------------------------------------------------------------------
+  # 5b. FogSense Sentinel: EventBridge-Scheduled Early Warning Lambda
+  # ------------------------------------------------------------------
+  FogSenseSentinelFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "fogsense-sentinel-${EnvironmentName}"
+      CodeUri: ../
+      Handler: aws.sentinel_lambda.lambda_handler
+      Timeout: 90
+      Environment:
+        Variables:
+          FOGSENSE_MODE: aws
+          S3_BUCKET_NAME: !Ref FogSenseArtifactsBucket
+          S3_MODEL_KEY: models/fog_model.joblib
+          DYNAMODB_PREDICTIONS_TABLE: !Ref PredictionsTable
+          DYNAMODB_ALERTS_TABLE: !Ref AlertsTable
+          DYNAMODB_WEATHER_TABLE: !Ref WeatherTable
+          SNS_TOPIC_ARN: !Ref FogAlertsTopic
+          ALERT_VISIBILITY_THRESHOLD_M: !Ref VisibilityThresholdMeters
+          ALERT_COOLDOWN_MINUTES: !Ref AlertCooldownMinutes
+          CLOUDWATCH_NAMESPACE: FogSenseAI
+          ENABLE_CLOUDWATCH_METRICS: "true"
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref FogSenseArtifactsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PredictionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeatherTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogAlertsTopic.TopicName
+        - Statement:
+            - Sid: CloudWatchSentinelMetrics
+              Effect: Allow
+              Action:
+                - cloudwatch:PutMetricData
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  cloudwatch:namespace: FogSenseAI
+      Events:
+        SentinelSchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(30 minutes)
+            Description: Proactive FogSense Sentinel corridor monitoring every 30 minutes.
+            Enabled: true
+
+  # ------------------------------------------------------------------
   # 6. Amazon CloudWatch Log Retention & Error Alarm
   # ------------------------------------------------------------------
   LambdaLogGroup:

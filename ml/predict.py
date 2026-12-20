@@ -13,12 +13,12 @@ import joblib
 import pandas as pd
 
 from config import DEFAULT_MODEL_PATH, METRICS_PATH, RISK_LEVELS, get_settings
+from ml.explain import explain_with_shap
 from ml.preprocessing import (
     assert_no_leakage,
     classify_visibility_band,
     compute_safe_speed_guideline,
     engineer_features,
-    explain_single_prediction,
     validate_weather_input,
 )
 
@@ -94,7 +94,9 @@ def predict_fog_risk(
     baseline_medians = bundle.get("baseline_medians", {})
     metadata = bundle.get("metadata", {})
 
-    inference_backend = "local_random_forest"
+    selected_name = metadata.get("model_name", metadata.get("model_type", "selected_model"))
+    slug = str(selected_name).lower().replace(" ", "_").replace("(", "").replace(")", "")
+    inference_backend = f"local_{slug}"
     probabilities_array = None
 
     if (
@@ -130,13 +132,15 @@ def predict_fog_risk(
         label: round(float(prob), 4) for label, prob in zip(class_labels, probabilities_array)
     }
 
-    explanations = explain_single_prediction(
+    # SHAP explanations (with graceful perturbation fallback for non-tree models)
+    explanation_bundle = explain_with_shap(
         model=model,
         feature_row=feature_df,
         baseline_medians=baseline_medians,
         predicted_class_idx=best_idx,
         top_k=5,
     )
+    explanations = explanation_bundle["factors"]
 
     measured_vis_band = None
     if measured_visibility_m is not None:
@@ -167,8 +171,13 @@ def predict_fog_risk(
         "visibility_used_in_model": False,
         "data_leakage_prevented": True,
         "factor_explanations": explanations,
+        "explanation_method": explanation_bundle["method"],
+        "explanation_narrative": explanation_bundle["narrative"],
+        "explanation_disclaimer": explanation_bundle["disclaimer"],
+        "shap_available": explanation_bundle["shap_available"],
         "safety_guideline": guideline,
         "inference_backend": inference_backend,
+        "selected_model_name": metadata.get("model_name", metadata.get("model_type", "RandomForest")),
         "model_version": metadata.get("model_version", "rf-v1.0"),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }

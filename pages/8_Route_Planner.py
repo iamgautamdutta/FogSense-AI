@@ -127,3 +127,16 @@ with st.expander("View Hourly Dual-City Forecast Table"):
         }
     )
     st.dataframe(tdf, width="stretch", hide_index=True)
+
+if plan.get("alternative_windows"):
+    st.markdown('<div class="fs-divider"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="fs-section-title">Alternative Departure Windows Comparison</div>', unsafe_allow_html=True)
+    import pandas as pd
+
+    st.dataframe(pd.DataFrame(plan["alternative_windows"]), width="stretch", hide_index=True)
+
+if plan.get("spatial_caveat"):
+    st.info(
+        f"**Journey Exposure Index (24h avg):** `{plan.get('journey_exposure_index', 0)} / 100` · "
+        f"**Estimated Risk Caveat:** {plan['spatial_caveat']}"
+    )

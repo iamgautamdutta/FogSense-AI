@@ -99,10 +99,17 @@ def get_aws_status() -> Dict[str, Any]:
             "active": live_enabled and bool(settings.enable_cloudwatch_metrics),
             "target": settings.cloudwatch_namespace,
         },
+        "eventbridge_sentinel": {
+            "label": "Amazon EventBridge (Sentinel)",
+            "role": "Scheduled proactive fog scans (every 30m)",
+            "configured": bool(settings.sns_topic_arn),
+            "active": live_enabled and bool(settings.sns_topic_arn),
+            "target": "aws.sentinel_lambda.lambda_handler",
+        },
     }
 
     active_count = sum(1 for info in services.values() if info["active"])
-    mode_label = "AWS LIVE" if active_count > 0 else "DEMO MODE"
+    mode_label = "AWS CONNECTED" if active_count > 0 else "DEMO MODE"
 
     return {
         "mode_label": mode_label,

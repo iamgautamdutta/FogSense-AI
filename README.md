@@ -3,14 +3,15 @@
 <img src="assets/fogsense_logo_clean.png" width="96" alt="FogSense AI Logo" />
 
 # FogSense AI
-### AI-Powered Winter Fog Prediction & Road Safety Intelligence Platform
+### AI-Powered Winter Road Intelligence & Early Warning System
 *Smarter Predictions. Safer Winter Journeys.*
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.39%2B-FF4B4B?logo=streamlit&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/ML-Random%20Forest-F7931E?logo=scikit-learn&logoColor=white)
+![ML](https://img.shields.io/badge/ML-6--Model%20Benchmark-F7931E?logo=scikit-learn&logoColor=white)
+![SHAP](https://img.shields.io/badge/XAI-SHAP%20%2B%20Fallback-0EA5E9)
 ![AWS](https://img.shields.io/badge/Cloud-AWS%20Serverless-232F3E?logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/pytest-19%20passing-22C55E)
+![Tests](https://img.shields.io/badge/pytest-25%20passing-22C55E)
 [![Live Showcase](https://img.shields.io/badge/Live%20Site-GitHub%20Pages-0EA5E9?logo=githubpages&logoColor=white)](https://iamgautamdutta.github.io/FogSense-AI/)
 
 > **Live GitHub Pages Showcase:** [https://iamgautamdutta.github.io/FogSense-AI/](https://iamgautamdutta.github.io/FogSense-AI/) *(live Open-Meteo browser weather, interactive preview, Dark/Light Mode, honest ML metrics & bilingual safety guide; run `streamlit run app.py` for the full Python Random Forest & AWS backend).*
@@ -80,12 +81,23 @@ See [docs/architecture.md](docs/architecture.md) for the Mermaid diagram and sec
 
 ---
 
-## 🧠 Machine Learning Methodology (Zero Target Leakage)
-- **Model:** `RandomForestClassifier` (`260` trees, balanced subsample weights, stratified 5-fold CV, compared against Logistic Regression baseline).
-- **Anti-Leakage Rule:** Because IMD/WMO fog labels are defined directly from visibility bands, **measured visibility (`visibility_m`) is strictly excluded from all ML features** (`assert_no_leakage`). Observed visibility is displayed separately and used independently as an alert threshold check.
-- **Engineered Features:** Dew point depression (`T − Td`), Magnus–Tetens vapour pressure deficit, humidity-wind air stagnation index, surface pressure anomaly, radiative cooling window, cyclical hour encoding (`sin`/`cos`), and Dec–Jan peak winter flag.
-- **Dataset Transparency:** See [data/data_card.md](data/data_card.md). Bundled `data/sample_weather.csv` (`6,000` rows) is physics-informed synthetic data for reproducible hackathon execution. Evaluated metrics (`models/metrics.json`) reflect performance on that split and are **not** claims of field-validated accuracy:
-  - Test Accuracy: **79.67%** · Macro F1: **0.6857** · Within-1-Tier Ordinal Accuracy: **98.75%** · 5-Fold CV Macro F1: **0.7176 ± 0.0131** · Baseline LR Macro F1: **0.7181**
+## 🧠 Machine Learning Benchmarking & Auto-Selection (Zero Leakage)
+Run `python -m ml.benchmark` to fairly compare **6 candidate models** on identical stratified splits, 5-fold CV, and chronological temporal validation (measured visibility strictly excluded via `assert_no_leakage`):
+
+| Rank | Model | Safety Score | Macro F1 | Accuracy | HIGH/SEVERE Recall | Dangerous FNR | 5-Fold CV F1 |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| **1** | **SVM (RBF)** *(Selected)* | **0.7558** | 0.7136 | 0.7925 | **0.7568** | 0.0618 | 0.7074 |
+| 2 | Logistic Regression | 0.7535 | **0.7194** | **0.7983** | 0.7489 | 0.0618 | **0.7212** |
+| 3 | Random Forest | 0.7468 | 0.6857 | 0.7967 | 0.7413 | 0.0522 | 0.7176 |
+| 4 | XGBoost | 0.7354 | 0.6710 | **0.7983** | 0.7337 | **0.0426** | 0.6883 |
+| 5 | Gradient Boosting | 0.7297 | 0.6662 | 0.7950 | 0.7183 | 0.0481 | 0.7024 |
+| 6 | Decision Tree | 0.6709 | 0.6747 | 0.7625 | 0.7169 | 0.0687 | 0.6726 |
+
+*Selection prioritizes safety-critical recall & Macro F1 over raw accuracy. Bundled dataset (`data/sample_weather.csv`, 6,000 rows) is physics-informed synthetic data — metrics are NOT field-validated real-world accuracy.*
+
+## 🛡️ FogSense Sentinel & 10-Tool AI Copilot
+- **FogSense Sentinel (`aws/sentinel_lambda.py`, `services/sentinel_service.py`):** EventBridge-scheduled Lambda (`rate(30 minutes)` in `infrastructure/template.yaml`) scanning monitored cities for both active `HIGH`/`SEVERE` fog and **rising 6-hour risk transitions**, with DynamoDB deduplication and Amazon SNS confirmation.
+- **10-Tool AI Copilot (`services/copilot_tools.py`):** Executes `get_current_weather`, `predict_fog`, `get_hourly_forecast`, `compare_city_risks`, `analyze_route`, `get_historical_data`, `get_active_alerts`, `explain_prediction`, `get_model_performance`, and `get_recommended_departure_window` — displaying executed tool badges on every reply (English & हिंदी).
 
 ---
 

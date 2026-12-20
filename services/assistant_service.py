@@ -1,4 +1,9 @@
-"""AI Winter Safety Assistant service backed by Amazon Bedrock with English/Hindi support."""
+"""AI FogSense Copilot — Tool-using assistant backed by Amazon Bedrock (+ Demo fallback).
+
+Executes real domain tools via `services/copilot_tools.py`, grounds every reply in
+actual tool outputs (never fabricated weather or predictions), exposes `tools_used`
+to the UI, and supports both English and Hindi (Devanagari).
+"""
 
 from __future__ import annotations
 
@@ -8,214 +13,165 @@ from typing import Any, Dict, List, Optional
 from aws.bedrock_service import BedrockService
 from aws.session import has_aws_credentials
 from config import get_settings
-from ml.predict import predict_fog_risk
-from services.weather_service import get_city_weather
+from services.copilot_tools import dispatch_copilot_tools, format_tool_context
 
 logger = logging.getLogger(__name__)
 
 
-def _build_location_context(city: str) -> tuple[str, Dict[str, Any], Dict[str, Any]]:
-    """Fetch weather + ML fog prediction for a city and format context text."""
-    weather = get_city_weather(city)
-    if weather.get("error"):
-        return f"{city}: Weather unavailable ({weather['error']}).", weather, {}
-
-    prediction = predict_fog_risk(
-        {
-            "temperature_c": weather["temperature_c"],
-            "dew_point_c": weather["dew_point_c"],
-            "humidity_pct": weather["humidity_pct"],
-            "wind_speed_kmh": weather["wind_speed_kmh"],
-            "pressure_hpa": weather["pressure_hpa"],
-            "hour_of_day": weather.get("hour_of_day", 6),
-            "month": weather.get("month", 1),
-        },
-        city=weather["city"],
-        measured_visibility_m=weather.get("visibility_m"),
-    )
-
-    vis_str = (
-        f"{weather['visibility_m']:.0f} m (Observed — {prediction['measured_visibility_band']})"
-        if weather.get("visibility_m") is not None
-        else "Not reported"
-    )
-    factors = ", ".join(
-        f"{f['label']}={f['value']} ({f['direction']})"
-        for f in prediction.get("factor_explanations", [])[:3]
-    )
-
-    summary = (
-        f"Location: {weather['city']} ({weather.get('source_label', 'unknown source')})\n"
-        f"- Temperature: {weather['temperature_c']}°C | Dew Point: {weather['dew_point_c']}°C | "
-        f"Spread: {weather['temperature_c'] - weather['dew_point_c']:.1f}°C\n"
-        f"- Humidity: {weather['humidity_pct']}% | Wind: {weather['wind_speed_kmh']} km/h | "
-        f"Pressure: {weather['pressure_hpa']} hPa\n"
-        f"- Condition: {weather.get('condition', 'N/A')}\n"
-        f"- Measured Visibility (NOT fed to ML model): {vis_str}\n"
-        f"- ML Predicted Fog Risk: {prediction['risk_level']} ({prediction['confidence']*100:.1f}% confidence)\n"
-        f"- Effective Combined Risk: {prediction['effective_safety_risk']}\n"
-        f"- Top Model Drivers: {factors}\n"
-        f"- Data is live: {weather.get('is_live', False)}"
-    )
-    return summary, weather, prediction
-
-
-def _generate_demo_reply_hindi(
-    origin_weather: Dict[str, Any],
-    origin_pred: Dict[str, Any],
-    dest_weather: Optional[Dict[str, Any]] = None,
-    dest_pred: Optional[Dict[str, Any]] = None,
-) -> str:
-    """Grounded Hindi winter road-safety guidance for North India commuters."""
-    o_city = origin_weather.get("city", "चयनित शहर")
-    o_risk = origin_pred.get("effective_safety_risk", origin_pred.get("risk_level", "UNKNOWN"))
-    o_model = origin_pred.get("risk_level", "UNKNOWN")
-    o_conf = float(origin_pred.get("confidence", 0.0)) * 100.0
-    o_vis = origin_weather.get("visibility_m")
-    o_vis_txt = f"**{o_vis:.0f} मीटर**" if o_vis is not None else "उपलब्ध नहीं"
-
-    lines: List[str] = []
-    if dest_weather and dest_pred and not dest_weather.get("error"):
-        d_city = dest_weather.get("city", "गंतव्य")
-        d_risk = dest_pred.get("effective_safety_risk", dest_pred.get("risk_level", "UNKNOWN"))
-        d_vis = dest_weather.get("visibility_m")
-        d_vis_txt = f"**{d_vis:.0f} मीटर**" if d_vis is not None else "उपलब्ध नहीं"
-        rank = {"LOW RISK": 0, "MODERATE RISK": 1, "HIGH RISK": 2, "SEVERE RISK": 3}
-        corridor_risk = max([o_risk, d_risk], key=lambda r: rank.get(r, 1))
-        lines.append(f"**मार्ग कोहरा आकलन: {o_city} → {d_city} — कुल स्तर: {corridor_risk}**\n")
-        lines.append(f"- **{o_city}:** मॉडल जोखिम **{o_model}** ({o_conf:.0f}% विश्वास) | दृश्यता: {o_vis_txt} | तापमान {origin_weather['temperature_c']}°C, नमी {origin_weather['humidity_pct']}%.")
-        lines.append(f"- **{d_city}:** मॉडल जोखिम **{dest_pred.get('risk_level')}** ({float(dest_pred.get('confidence', 0))*100:.0f}% विश्वास) | दृश्यता: {d_vis_txt} | तापमान {dest_weather['temperature_c']}°C, नमी {dest_weather['humidity_pct']}%.")
-        active_risk = corridor_risk
-    else:
-        lines.append(f"**{o_city} के लिए कोहरा सुरक्षा आकलन: {o_risk}**\n")
-        lines.append(f"- **मॉडल अनुमानित जोखिम:** {o_model} ({o_conf:.0f}% विश्वास) — इसमें मापी गई दृश्यता शामिल नहीं है।")
-        lines.append(f"- **मापी गई दृश्यता (Observed):** {o_vis_txt}।")
-        active_risk = o_risk
-
-    lines.append("\n**सर्दियों में सुरक्षित ड्राइविंग के ज़रूरी सुझाव:**")
-    if active_risk in {"SEVERE RISK", "HIGH RISK"}:
-        lines.extend(
-            [
-                "- गैर-ज़रूरी हाईवे यात्रा टाल दें, खासकर **रात 10 बजे से सुबह 9 बजे** के बीच जब घना कोहरा रहता है।",
-                "- गति बहुत कम रखें और आगे की गाड़ी से सामान्य से **3–4 गुना अधिक दूरी** बनाए रखें।",
-                "- केवल **लो-बीम हेडलाइट और फॉग लैंप** का प्रयोग करें (हाई-बीम की रोशनी कोहरे से टकराकर आँखों पर लौटती है)।",
-                "- ओवरटेक करने या सड़क पर अचानक रुकने से बचें और लेन रिफ्लेक्टर स्टड्स का सहारा लें।",
-            ]
-        )
-    else:
-        lines.extend(
-            [
-                "- अभी कोहरे का जोखिम अपेक्षाकृत कम है, लेकिन खेतों, नहरों और सूर्यास्त के बाद अचानक धुंध बढ़ सकती है।",
-                "- लो-बीम और डिफॉगर तैयार रखें तथा अतिरिक्त ब्रेकिंग दूरी बनाकर ड्राइव करें।",
-            ]
-        )
-
-    lines.append(
-        "\n*महत्वपूर्ण सुरक्षा सूचना:* FogSense AI किसी भी सड़क को पूरी तरह सुरक्षित घोषित नहीं करता। "
-        "यात्रा शुरू करने से पहले आधिकारिक **IMD मौसम चेतावनी** और **ट्रैफ़िक/एक्सप्रेसवे एडवाइजरी** अवश्य जाँचें।"
-    )
-    if not origin_weather.get("is_live", False):
-        lines.append("\n*डेटा नोट:* लाइव मौसम उपलब्ध नहीं था, इसलिए ऊपर दिए गए आँकड़े **Demo Mode नमूना डेटा** पर आधारित हैं।")
-    return "\n".join(lines)
-
-
-def _generate_demo_reply(
+def _summarize_tool_outputs_english(
     question: str,
-    origin_weather: Dict[str, Any],
-    origin_pred: Dict[str, Any],
-    dest_weather: Optional[Dict[str, Any]] = None,
-    dest_pred: Optional[Dict[str, Any]] = None,
-    language: str = "English",
+    tools_used: List[str],
+    outputs: Dict[str, Any],
 ) -> str:
-    """Produce a transparent, safety-first rule-grounded reply when Bedrock isn't configured."""
-    if language == "Hindi":
-        return _generate_demo_reply_hindi(origin_weather, origin_pred, dest_weather, dest_pred)
+    """Build a crisp, strictly grounded English answer from executed tool outputs."""
+    parts: List[str] = []
 
-    origin_city = origin_weather.get("city", "selected location")
-    o_risk = origin_pred.get("effective_safety_risk", origin_pred.get("risk_level", "UNKNOWN"))
-    o_model_risk = origin_pred.get("risk_level", "UNKNOWN")
-    o_conf = float(origin_pred.get("confidence", 0.0)) * 100.0
-    o_vis = origin_weather.get("visibility_m")
-    o_vis_text = f"**{o_vis:.0f} m**" if o_vis is not None else "not currently reported"
+    if "predict_fog" in outputs and isinstance(outputs["predict_fog"], dict):
+        pf = outputs["predict_fog"]
+        if "top_city" in pf and pf["top_city"]:
+            tc = pf["top_city"]
+            parts.append(f"**Highest Current Fog Risk:** **{tc['city']}** — `{tc['risk_level']}` ({tc['confidence']*100:.1f}% confidence, model: `{tc.get('selected_model_name')}`).")
+            ranking = ", ".join(f"{r['city']} ({r['risk_level'].replace(' RISK','')})" for r in pf.get("ranked", [])[:4])
+            parts.append(f"- Top monitored cities: {ranking}.")
+        elif not pf.get("error"):
+            vis_txt = f"{pf['measured_visibility_m']:.0f} m" if pf.get("measured_visibility_m") is not None else "Not reported"
+            parts.append(
+                f"**{pf['city']} Fog Assessment:** `{pf['risk_level']}` ({pf['confidence']*100:.1f}% confidence) · "
+                f"Observed visibility: **{vis_txt}** · Model: `{pf.get('selected_model_name')}`."
+            )
+            if pf.get("explanation_narrative"):
+                parts.append(f"- {pf['explanation_narrative']}")
 
-    is_demo_weather = not origin_weather.get("is_live", False)
+    if "compare_city_risks" in outputs:
+        cmp = outputs["compare_city_risks"]
+        c1, c2 = cmp.get("city1", {}), cmp.get("city2", {})
+        if not c1.get("error") and not c2.get("error"):
+            parts.append(
+                f"**City Comparison — {c1['city']} vs. {c2['city']}:**\n"
+                f"- **{c1['city']}:** `{c1['risk_level']}` ({c1['confidence']*100:.1f}% conf, vis: {c1.get('measured_visibility_m')} m)\n"
+                f"- **{c2['city']}:** `{c2['risk_level']}` ({c2['confidence']*100:.1f}% conf, vis: {c2.get('measured_visibility_m')} m)\n"
+                f"- Higher modeled risk: **{cmp.get('higher_risk_city')}**."
+            )
 
-    lines = []
-    if dest_weather and dest_pred and not dest_weather.get("error"):
-        d_city = dest_weather.get("city", "destination")
-        d_risk = dest_pred.get("effective_safety_risk", dest_pred.get("risk_level", "UNKNOWN"))
-        d_vis = dest_weather.get("visibility_m")
-        d_vis_text = f"**{d_vis:.0f} m**" if d_vis is not None else "not reported"
-        rank = {"LOW RISK": 0, "MODERATE RISK": 1, "HIGH RISK": 2, "SEVERE RISK": 3}
-        corridor_risk = max([o_risk, d_risk], key=lambda r: rank.get(r, 1))
-        lines.append(f"**Route Fog Assessment: {origin_city} → {d_city} — Overall {corridor_risk}**\n")
-        lines.append(
-            f"- **{origin_city}:** Model risk **{o_model_risk}** ({o_conf:.0f}% confidence) | "
-            f"Measured visibility: {o_vis_text} | Temp {origin_weather['temperature_c']}°C, "
-            f"RH {origin_weather['humidity_pct']}%, Wind {origin_weather['wind_speed_kmh']} km/h."
-        )
-        lines.append(
-            f"- **{d_city}:** Model risk **{dest_pred.get('risk_level')}** "
-            f"({float(dest_pred.get('confidence', 0))*100:.0f}% confidence) | "
-            f"Measured visibility: {d_vis_text} | Temp {dest_weather['temperature_c']}°C, "
-            f"RH {dest_weather['humidity_pct']}%, Wind {dest_weather['wind_speed_kmh']} km/h."
-        )
-        active_risk = corridor_risk
-    else:
-        lines.append(f"**Fog Safety Assessment for {origin_city}: {o_risk}**\n")
-        lines.append(
-            f"- **Model-Predicted Fog Risk:** {o_model_risk} ({o_conf:.0f}% confidence) — computed strictly without measured visibility."
-        )
-        lines.append(f"- **Measured Visibility (Observed):** {o_vis_text}.")
-        lines.append(
-            f"- **Conditions:** {origin_weather.get('temperature_c')}°C, dew point {origin_weather.get('dew_point_c')}°C, "
-            f"humidity {origin_weather.get('humidity_pct')}%, wind {origin_weather.get('wind_speed_kmh')} km/h."
-        )
-        active_risk = o_risk
+    if "get_recommended_departure_window" in outputs:
+        rt = outputs["get_recommended_departure_window"]
+        if not rt.get("error"):
+            parts.append(
+                f"**Route Intelligence — {rt['origin']} → {rt['destination']} (~{rt['distance_km']} km):**\n"
+                f"- Current corridor risk: `{rt['current_corridor_risk']}` · Data: `{rt['source_label']}`\n"
+                f"- Best lower-risk 3-hour window: **{rt['best_window']}** (`{rt['best_window_risk']}`)\n"
+                f"- Fog-adjusted caution time: **~{rt['estimated_caution_hours']} hrs** (clear-weather ~{rt['base_hours']} hrs)\n"
+                f"- Elevated (High/Severe) hours in next 24h: **{rt['high_risk_hours_24h']}**"
+            )
 
-    factors = origin_pred.get("factor_explanations", [])[:3]
-    if factors:
-        lines.append("\n**Key Driving Factors (ML Local Sensitivity):**")
-        for f in factors:
-            lines.append(f"- **{f['label']}** (`{f['value']}`): {f['summary']}")
+    if "get_hourly_forecast" in outputs:
+        fc = outputs["get_hourly_forecast"]
+        if not fc.get("error") and fc.get("points"):
+            lines = [f"**Multi-Horizon Forecast for {fc['city']}** *(Trend: `{fc.get('trend')}`, Peak: `{fc.get('peak_future_risk')}` at `{fc.get('peak_future_horizon')}`)*:"]
+            for pt in fc["points"]:
+                lines.append(f"- **{pt['horizon']}**: `{pt['risk']}` ({pt['confidence_pct']}% conf) · {pt['temp_c']}°C, RH {pt['rh_pct']}% *(source: {pt['kind']})*")
+            parts.append("\n".join(lines))
 
-    lines.append("\n**Recommended Winter Travel Precautions:**")
-    if active_risk in {"SEVERE RISK", "HIGH RISK"}:
-        lines.extend(
-            [
-                "- Delay non-essential highway travel, especially between **10:00 PM and 9:00 AM** when radiative cooling peaks.",
-                "- If travel is unavoidable, reduce speed well below normal limits and maintain a generous following distance (3–4× normal).",
-                "- Use **low-beam headlights and fog lamps** (never high beams, which reflect back off fog droplets).",
-                "- Avoid overtaking, sudden braking, or stopping on the carriageway; do not drive continuously with hazard lights on.",
-                "- Stay focused on road-edge markings/reflective studs and check live expressway/police advisories.",
-            ]
-        )
-    elif active_risk == "MODERATE RISK":
-        lines.extend(
-            [
-                "- Expect localized mist or patchy fog near agricultural fields, canals, and highway underpasses.",
-                "- Moderate your speed, keep extra braking distance, and switch to low-beam headlights as visibility drops.",
-                "- Confirm official traffic and IMD advisories before starting an intercity trip.",
-            ]
-        )
-    else:
-        lines.extend(
-            [
-                "- Model inputs indicate lower fog risk right now, but winter visibility can deteriorate rapidly after sunset.",
-                "- Keep headlights/defogger ready and monitor official traffic and IMD updates before departing.",
-            ]
+    if "explain_prediction" in outputs:
+        ex = outputs["explain_prediction"]
+        if not ex.get("error"):
+            lines = [f"**Explainability ({ex.get('method')}) — {ex['city']} (`{ex['risk_level']}`):**", f"- {ex.get('narrative')}"]
+            for f in ex.get("top_factors", [])[:3]:
+                lines.append(f"- **{f['label']}** (`{f['value']}`): {f['summary']}")
+            parts.append("\n".join(lines))
+
+    if "get_active_alerts" in outputs:
+        al = outputs["get_active_alerts"]
+        if al.get("count", 0) == 0:
+            parts.append("**Active Alerts:** No alerts logged matching this query.")
+        else:
+            lines = [f"**Recent Fog Alerts ({al['count']} found):**"]
+            for a in al.get("latest_alerts", [])[:3]:
+                sns_txt = "SNS confirmed" if a.get("delivered_via_sns") else "Local demo log"
+                lines.append(f"- **{a['city']}** (`{a['severity']}` · `{a['risk_level']}`) — {a['reason']} *({sns_txt})*")
+            parts.append("\n".join(lines))
+
+    if "get_historical_data" in outputs:
+        hd = outputs["get_historical_data"]
+        if hd.get("count", 0) > 0:
+            parts.append(
+                f"**Historical Trend ({hd['city']}):** {hd['high_severe_count']}/{hd['count']} stored predictions "
+                f"(**{hd['high_severe_pct']}%**) rated High or Severe. Backend: `{hd.get('storage_backend')}`."
+            )
+        else:
+            parts.append(f"**Historical Trend ({hd['city']}):** No stored prediction records found yet.")
+
+    if "get_model_performance" in outputs:
+        mp = outputs["get_model_performance"]
+        parts.append(
+            f"**Selected Model Performance:** `{mp.get('selected_model')}` (`{mp.get('model_version')}`)\n"
+            f"- Accuracy: **{mp.get('accuracy')}** | Macro F1: **{mp.get('macro_f1')}** | Within-1-Tier: **{mp.get('within_one_tier_accuracy')}**\n"
+            f"- HIGH recall: **{mp.get('high_recall')}** | SEVERE recall: **{mp.get('severe_recall')}** | Dangerous FNR: **{mp.get('dangerous_fnr')}**\n"
+            f"- Models benchmarked: {', '.join(mp.get('models_compared', [])) or 'N/A'}\n"
+            f"- *{mp.get('data_note')}*"
         )
 
-    lines.append(
-        "\n*Important Safety Notice:* FogSense AI cannot confirm that any road is safe for travel. "
-        "Always verify official IMD weather warnings and local traffic/expressway advisories before departing."
+    if "get_current_weather" in outputs:
+        cw = outputs["get_current_weather"]
+        if not cw.get("error"):
+            vis_txt = f"{cw['visibility_m']:.0f} m" if cw.get("visibility_m") is not None else "Not reported"
+            parts.append(
+                f"**Current Weather ({cw['city']} — {cw.get('source_label')}):** "
+                f"{cw['temperature_c']}°C, dew pt {cw['dew_point_c']}°C, RH {cw['humidity_pct']}%, "
+                f"wind {cw['wind_speed_kmh']} km/h, observed visibility **{vis_txt}** (`{cw.get('observed_at')}`)."
+            )
+
+    parts.append(
+        "**Safety Precautions:**\n"
+        "- Use low-beam headlights and fog lamps (never high beams), keep 3–4× following distance, and avoid overtaking.\n"
+        "- *Safety Notice:* FogSense AI cannot confirm that any road is safe for travel. Always verify official IMD warnings and local expressway advisories before departing."
     )
-    if is_demo_weather:
-        lines.append(
-            "\n*Data Source Note:* Live weather was unavailable, so the metrics above come from clearly labelled **Demo Mode sample observations**."
+    return "\n\n".join(parts)
+
+
+def _summarize_tool_outputs_hindi(outputs: Dict[str, Any]) -> str:
+    """Build a crisp, strictly grounded Hindi (Devanagari) answer from tool outputs."""
+    parts: List[str] = []
+
+    if "predict_fog" in outputs and isinstance(outputs["predict_fog"], dict):
+        pf = outputs["predict_fog"]
+        if "top_city" in pf and pf["top_city"]:
+            tc = pf["top_city"]
+            parts.append(f"**सबसे अधिक कोहरा जोखिम:** **{tc['city']}** — `{tc['risk_level']}` ({tc['confidence']*100:.1f}% विश्वास)।")
+        elif not pf.get("error"):
+            vis_txt = f"{pf['measured_visibility_m']:.0f} मीटर" if pf.get("measured_visibility_m") is not None else "उपलब्ध नहीं"
+            parts.append(f"**{pf['city']} कोहरा आकलन:** `{pf['risk_level']}` ({pf['confidence']*100:.1f}% विश्वास) | दृश्यता: **{vis_txt}**।")
+
+    if "get_recommended_departure_window" in outputs:
+        rt = outputs["get_recommended_departure_window"]
+        if not rt.get("error"):
+            parts.append(
+                f"**मार्ग सलाह — {rt['origin']} → {rt['destination']}:**\n"
+                f"- वर्तमान जोखिम: `{rt['current_corridor_risk']}`\n"
+                f"- बेहतर 3-घंटे प्रस्थान विंडो: **{rt['best_window']}** (`{rt['best_window_risk']}`)\n"
+                f"- अनुमानित सावधानी समय: **~{rt['estimated_caution_hours']} घंटे**"
+            )
+
+    if "get_hourly_forecast" in outputs:
+        fc = outputs["get_hourly_forecast"]
+        if not fc.get("error") and fc.get("points"):
+            lines = [f"**{fc['city']} का आगामी पूर्वानुमान** *(रुझान: `{fc.get('trend')}`)*:"]
+            for pt in fc["points"][:5]:
+                lines.append(f"- **{pt['horizon']}**: `{pt['risk']}` ({pt['confidence_pct']}%) · {pt['temp_c']}°C, नमी {pt['rh_pct']}%")
+            parts.append("\n".join(lines))
+
+    if "get_model_performance" in outputs:
+        mp = outputs["get_model_performance"]
+        parts.append(
+            f"**चयनित ML मॉडल:** `{mp.get('selected_model')}` | Accuracy: `{mp.get('accuracy')}` | Macro F1: `{mp.get('macro_f1')}`।"
         )
 
-    return "\n".join(lines)
+    parts.append(
+        "**सुरक्षा सावधानियाँ:**\n"
+        "- केवल लो-बीम और फॉग लैंप का उपयोग करें, आगे की गाड़ी से 3–4 गुना दूरी रखें, और ओवरटेक न करें।\n"
+        "- *सुरक्षा सूचना:* FogSense AI किसी भी मार्ग को पूरी तरह सुरक्षित घोषित नहीं करता। यात्रा से पहले आधिकारिक **IMD मौसम चेतावनी** व ट्रैफ़िक एडवाइजरी अवश्य जाँचें।"
+    )
+    return "\n\n".join(parts)
 
 
 def generate_assistant_reply(
@@ -225,22 +181,16 @@ def generate_assistant_reply(
     conversation_history: Optional[List[Dict[str, str]]] = None,
     language: str = "English",
 ) -> Dict[str, Any]:
-    """Answer user winter safety questions using Amazon Bedrock when available."""
+    """Dispatch real Copilot tools, then synthesize via Amazon Bedrock or grounded fallback."""
     settings = get_settings()
-    origin_ctx, origin_weather, origin_pred = _build_location_context(city)
-
-    dest_weather = None
-    dest_pred = None
-    context_parts = [origin_ctx]
-    if destination and destination.strip() and destination.strip().lower() != city.strip().lower():
-        dest_ctx, dest_weather, dest_pred = _build_location_context(destination.strip())
-        context_parts.append(dest_ctx)
-        context_parts.append(f"Travel Route Queried: {city} -> {destination.strip()}")
-
+    tools_used, tool_outputs = dispatch_copilot_tools(
+        question=question,
+        default_city=city,
+        default_destination=destination,
+    )
+    tool_context = format_tool_context(tool_outputs)
     if language == "Hindi":
-        context_parts.append("Respond clearly in natural Hindi (Devanagari script) keeping risk labels readable.")
-
-    full_context = "\n\n".join(context_parts)
+        tool_context += "\n\nINSTRUCTION: Respond clearly in natural Hindi (Devanagari script), keeping risk tiers readable."
 
     if has_aws_credentials() and settings.bedrock_model_id:
         try:
@@ -251,41 +201,34 @@ def generate_assistant_reply(
             )
             res = bedrock.generate_safety_advice(
                 user_question=question,
-                context_summary=full_context,
+                context_summary=f"Executed Tools: {tools_used}\nTool Outputs:\n{tool_context}",
                 conversation_history=conversation_history,
             )
             return {
                 **res,
                 "is_bedrock": True,
                 "language": language,
-                "origin_city": origin_weather.get("city", city),
-                "origin_risk": origin_pred.get("effective_safety_risk"),
-                "destination_city": dest_weather.get("city") if dest_weather else None,
-                "destination_risk": dest_pred.get("effective_safety_risk") if dest_pred else None,
+                "tools_used": tools_used,
+                "tool_outputs": tool_outputs,
             }
         except Exception as exc:
-            logger.warning("Bedrock invocation failed; using Demo rule advisor: %s", exc)
-            fallback_note = f"Amazon Bedrock unavailable ({str(exc)[:140]}). Using local rule-based Demo Mode advisor."
+            logger.warning("Bedrock failed; falling back to grounded Demo Copilot: %s", exc)
+            fallback_note = f"Amazon Bedrock unavailable ({str(exc)[:120]}). Using tool-grounded Demo Mode Copilot."
     else:
-        fallback_note = "DEMO MODE: Amazon Bedrock not connected. Generating grounded safety guidance locally."
+        fallback_note = "DEMO MODE: Amazon Bedrock not connected. Grounding response directly in executed local tools."
 
-    reply_text = _generate_demo_reply(
-        question=question,
-        origin_weather=origin_weather,
-        origin_pred=origin_pred,
-        dest_weather=dest_weather,
-        dest_pred=dest_pred,
-        language=language,
+    reply_text = (
+        _summarize_tool_outputs_hindi(tool_outputs)
+        if language == "Hindi"
+        else _summarize_tool_outputs_english(question, tools_used, tool_outputs)
     )
     return {
         "reply": reply_text,
-        "provider": "demo_rule_advisor",
-        "model_id": "local-safety-rules-v1",
+        "provider": "demo_tool_copilot",
+        "model_id": "local-tool-copilot-v2",
         "is_bedrock": False,
         "language": language,
         "notice": fallback_note,
-        "origin_city": origin_weather.get("city", city),
-        "origin_risk": origin_pred.get("effective_safety_risk"),
-        "destination_city": dest_weather.get("city") if dest_weather else None,
-        "destination_risk": dest_pred.get("effective_safety_risk") if dest_pred else None,
+        "tools_used": tools_used,
+        "tool_outputs": tool_outputs,
     }

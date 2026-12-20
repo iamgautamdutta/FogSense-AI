@@ -144,19 +144,52 @@ def plan_corridor_trip(origin: str, destination: str) -> Dict[str, Any]:
     now_risk = rows[0]["corridor_risk"]
     est_hours_now = round(stats["base_hours"] * RISK_BUFFER_MULT[now_risk], 1)
 
+    # Rank alternative 3-hour departure windows for side-by-side comparison
+    window_candidates: List[Dict[str, Any]] = []
+    if len(rows) >= 3:
+        for i in range(0, len(rows) - 2, 2):
+            win = rows[i : i + 3]
+            w_risk = max((r["corridor_risk"] for r in win), key=lambda r: RISK_RANK[r])
+            avg_prob = round(sum(r["elevated_prob"] for r in win) / 3.0 * 100.0, 1)
+            exposure_score = round(sum(r["corridor_rank"] for r in win) / 9.0 * 100.0, 0)
+            window_candidates.append(
+                {
+                    "Window": f"{win[0]['hour_label']} – {win[2]['hour_label']}",
+                    "Peak Risk": w_risk,
+                    "Avg High+Sev Prob (%)": avg_prob,
+                    "Exposure Index (0-100)": int(exposure_score),
+                    "Est. Drive (hrs)": round(stats["base_hours"] * RISK_BUFFER_MULT[w_risk], 1),
+                    "Data Type": "Forecast (City-level)",
+                    "_sort_key": sum(r["corridor_rank"] + r["elevated_prob"] for r in win),
+                }
+            )
+        window_candidates.sort(key=lambda w: w["_sort_key"])
+        for wc in window_candidates:
+            wc.pop("_sort_key", None)
+
+    avg_exposure_24h = int(round(float(timeline_df["corridor_rank"].mean()) / 3.0 * 100.0))
+
     return {
         "origin": origin_w["city"],
         "destination": dest_w["city"],
         "is_live": bool(origin_w.get("is_live") and dest_w.get("is_live")),
         "source_label": "LIVE (Open-Meteo)" if (origin_w.get("is_live") and dest_w.get("is_live")) else "DEMO SAMPLE / Mixed",
+        "observed_at": origin_w.get("observed_at"),
+        "fetched_at": origin_w.get("fetched_at"),
         "distance_km": stats["distance_km"],
         "base_hours": stats["base_hours"],
         "estimated_caution_hours": est_hours_now,
         "current_corridor_risk": now_risk,
         "best_window": best_window,
         "best_window_risk": best_risk,
+        "alternative_windows": window_candidates[:5],
+        "journey_exposure_index": avg_exposure_24h,
         "timeline_df": timeline_df,
         "high_risk_hours": int((timeline_df["corridor_rank"] >= 2).sum()),
+        "spatial_caveat": (
+            "Estimated from origin & destination city-level weather forecasts only. "
+            "Localized mid-route highway segments near rivers, canals, or fields may experience denser fog."
+        ),
     }
 
 

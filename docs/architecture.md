@@ -1,34 +1,34 @@
-# FogSense AI — AWS Cloud Architecture
+# FogSense AI — Complete AWS Serverless Architecture
 
-## High-Level Architecture Diagram
+## End-to-End Workflow
 
 ```mermaid
 flowchart TD
-    U[Commuter / Transport Authority / Judge] --> FE[Streamlit Frontend\nApp Runner / ECS Fargate / EC2]
+    OM[Open-Meteo Weather API\nObserved + Hourly Forecast] --> FE[Streamlit Frontend\n9 Pages · Dark/Light Mode]
+    OM --> EB[Amazon EventBridge\nSchedule: rate 30 min]
+
     FE -->|HTTPS JSON| APIGW[Amazon API Gateway\nHTTP API v2]
     APIGW --> LAMBDA[AWS Lambda\naws/lambda_function.py]
 
-    LAMBDA -->|Read/Fetch Model & Data| S3[(Amazon S3\nModels & Datasets)]
-    LAMBDA -->|Optional Remote Inference| SM[Amazon SageMaker\nReal-Time Endpoint]
-    LAMBDA -->|Converse API| BR[Amazon Bedrock\nAI Safety Assistant]
-    LAMBDA -->|Put / Query| DDB[(Amazon DynamoDB\nPredictions · Alerts · Weather)]
-    LAMBDA -->|HIGH / CRITICAL Alert| SNS[Amazon SNS\nEmail Notifications]
-    LAMBDA -->|Structured Logs & Metrics| CW[Amazon CloudWatch\nLogs · Metrics · Alarms]
+    EB --> SENTINEL[FogSense Sentinel Lambda\naws/sentinel_lambda.py]
 
-    FE -.->|Live Weather Feed| OM[Open-Meteo API\nNo API Key Required]
-    CW -.->|Error Alarm| SNS
+    LAMBDA -->|Load Model & Data| S3[(Amazon S3\nfog_model.joblib · Datasets)]
+    SENTINEL -->|Load Model| S3
+    LAMBDA -->|Optional Remote ML| SM[Amazon SageMaker]
+    LAMBDA -->|10-Tool Grounded Q&A| BR[Amazon Bedrock\nEnglish & Hindi Copilot]
+    LAMBDA -->|Put / Query| DDB[(Amazon DynamoDB\nPredictions · Alerts · Weather)]
+    SENTINEL -->|Dedup + Store| DDB
+    LAMBDA -->|Alert Trigger| SNS[Amazon SNS\nEmail Notifications]
+    SENTINEL -->|Proactive Rising-Risk Alert| SNS
+    LAMBDA --> CW[Amazon CloudWatch\nLogs · Metrics · Alarms]
+    SENTINEL --> CW
 ```
 
-## Layer Separation
-1. **Presentation Layer (`app.py`, `pages/`, `ui/`):** Dark-navy glassmorphism Streamlit interface providing dashboards, interactive maps, prediction controls, chat UI, and alerts.
-2. **Service Layer (`services/`):** Weather fetching (with honest live vs demo labeling), alert deduplication, DynamoDB/local history abstraction, Bedrock/rule assistant routing, and optional API Gateway client.
-3. **ML Pipeline (`ml/`):** Anti-leakage meteorological feature engineering, Random Forest training, stratified cross-validation, held-out evaluation, Joblib persistence, and local perturbation-based explanations.
-4. **AWS Integration Layer (`aws/`):** Pure `boto3` wrappers for S3, DynamoDB, Bedrock, SNS, SageMaker, CloudWatch, and Lambda — zero hardcoded secrets.
-5. **Infrastructure as Code (`infrastructure/`):** AWS SAM template (`template.yaml`), least-privilege IAM policy, App Runner/ECS `Dockerfile`, SageMaker Script Mode trainer, and deployment scripts.
-
-## Key Engineering Decisions
-- **Zero Target Leakage:** Measured visibility (`visibility_m`) is excluded from all ML features because fog severity labels are defined from visibility thresholds. Observed visibility is shown side-by-side and used independently for safety alerts.
-- **Honest Demo Mode:** When AWS credentials or outbound weather APIs are unavailable, the UI clearly labels `DEMO MODE` / `Sample Data` rather than disguising simulated outputs as live AWS/weather results.
-- **Alert Deduplication:** Alerts fingerprint `(city, severity, risk_level)` against a configurable cooldown window (default 60 min) to eliminate repeated spam notifications.
-- **Least-Privilege Security:** No credentials are ever stored in source code. Deployed compute uses IAM roles scoped specifically to the FogSense S3 bucket, DynamoDB tables, SNS topic, and Bedrock foundation model invocation.
-- **Hosting Strategy:** Streamlit requires a stateful Python WebSocket server, so it is deployed via Docker on **AWS App Runner**, **ECS Fargate**, or **EC2** — never as a static S3 website.
+## Core Differentiators
+1. **Fair 6-Model ML Benchmarking (`ml/benchmark.py`):** Compares Logistic Regression, Random Forest, XGBoost, Gradient Boosting, Decision Tree, and SVM (RBF) on identical stratified + chronological temporal splits with strict anti-leakage checks.
+2. **Safety-First Automatic Model Selection:** Selects the winning model using weighted HIGH/SEVERE recall, Macro F1, dangerous fog FNR, 5-fold CV Macro F1, and log loss — **never accuracy alone**.
+3. **SHAP Explainability (`ml/explain.py`):** Uses `shap.TreeExplainer` for compatible tree models and median-perturbation sensitivity fallback for non-tree models (e.g., SVM RBF).
+4. **Multi-Horizon Fog Forecasting (`services/forecast_service.py`):** Predicts `Current`, `+1h`, `+3h`, `+6h`, and `+12h` risk from Open-Meteo hourly forecast weather inputs.
+5. **FogSense Sentinel (`services/sentinel_service.py`, `aws/sentinel_lambda.py`):** EventBridge-scheduled proactive monitoring detecting worsening fog trajectories before dangerous visibility develops.
+6. **10-Tool AI Copilot (`services/copilot_tools.py`, `services/assistant_service.py`):** Dispatches real weather, ML, forecast, comparison, route, historical, alert, explanation, and benchmark tools grounded strictly in outputs (English & हिंदी).
+7. **Data & Drift Monitoring (`services/monitoring_service.py`):** Freshness tracking, missingness metrics, and training-baseline mean-shift checks with honest ground-truth caveats.

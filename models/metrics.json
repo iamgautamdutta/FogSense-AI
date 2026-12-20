@@ -1,36 +1,75 @@
 {
-  "accuracy": 0.7967,
-  "balanced_accuracy": 0.6898,
-  "macro_f1": 0.6857,
-  "weighted_f1": 0.8013,
-  "within_one_tier_accuracy": 0.9875,
-  "log_loss": 0.4418,
-  "mean_confidence_correct": 0.8732,
-  "mean_confidence_incorrect": 0.5879,
+  "model_name": "SVM (RBF)",
+  "accuracy": 0.7925,
+  "balanced_accuracy": 0.74,
+  "macro_precision": 0.7108,
+  "macro_recall": 0.74,
+  "macro_f1": 0.7136,
+  "weighted_f1": 0.8095,
+  "within_one_tier_accuracy": 0.9917,
+  "log_loss": 0.4339,
+  "mean_confidence_correct": 0.8855,
+  "mean_confidence_incorrect": 0.5936,
+  "cv_5fold_accuracy_mean": 0.7888,
+  "cv_5fold_accuracy_std": 0.0117,
+  "cv_5fold_macro_f1_mean": 0.7074,
+  "cv_5fold_macro_f1_std": 0.014,
+  "temporal_accuracy": 0.7933,
+  "temporal_macro_f1": 0.7193,
+  "train_time_ms": 1970.2,
+  "inference_total_ms": 424.63,
+  "inference_per_sample_ms": 0.3539,
+  "selection_score": 0.7558,
+  "per_class": {
+    "LOW RISK": {
+      "precision": 0.9553,
+      "recall": 0.7853,
+      "f1_score": 0.862,
+      "support": 354
+    },
+    "MODERATE RISK": {
+      "precision": 0.4062,
+      "recall": 0.661,
+      "f1_score": 0.5032,
+      "support": 118
+    },
+    "HIGH RISK": {
+      "precision": 0.5211,
+      "recall": 0.6416,
+      "f1_score": 0.5751,
+      "support": 173
+    },
+    "SEVERE RISK": {
+      "precision": 0.9603,
+      "recall": 0.8721,
+      "f1_score": 0.9141,
+      "support": 555
+    }
+  },
   "confusion_matrix": [
     [
-      305,
-      38,
-      11,
+      278,
+      70,
+      6,
       0
     ],
     [
-      34,
-      49,
-      34,
-      1
+      12,
+      78,
+      28,
+      0
     ],
     [
-      2,
-      35,
-      100,
-      36
+      1,
+      41,
+      111,
+      20
     ],
     [
       0,
-      1,
-      52,
-      502
+      3,
+      68,
+      484
     ]
   ],
   "class_labels": [
@@ -39,120 +78,146 @@
     "HIGH RISK",
     "SEVERE RISK"
   ],
-  "per_class": {
-    "LOW RISK": {
-      "precision": 0.8944,
-      "recall": 0.8616,
-      "f1_score": 0.8777,
-      "support": 354
-    },
-    "MODERATE RISK": {
-      "precision": 0.3984,
-      "recall": 0.4153,
-      "f1_score": 0.4066,
-      "support": 118
-    },
-    "HIGH RISK": {
-      "precision": 0.5076,
-      "recall": 0.578,
-      "f1_score": 0.5405,
-      "support": 173
-    },
-    "SEVERE RISK": {
-      "precision": 0.9314,
-      "recall": 0.9045,
-      "f1_score": 0.9177,
-      "support": 555
-    }
-  },
   "test_samples": 1200,
-  "cv_5fold_accuracy_mean": 0.8158,
-  "cv_5fold_accuracy_std": 0.0108,
-  "cv_5fold_macro_f1_mean": 0.7176,
-  "cv_5fold_macro_f1_std": 0.0131,
-  "baseline_logistic_regression": {
-    "accuracy": 0.7975,
-    "macro_f1": 0.7181,
-    "balanced_accuracy": 0.7438
+  "hyperparameters": {
+    "memory": null,
+    "steps": "[('scaler', StandardScaler()), ('clf', SVC(C=2.0, class_weight='balanced', probability=True, random_state=42))]",
+    "transform_input": "('X_val',)",
+    "verbose": false,
+    "scaler": "StandardScaler()",
+    "clf": "SVC(C=2.0, class_weight='balanced', probability=True, random_state=42)",
+    "scaler__copy": true,
+    "scaler__with_mean": true,
+    "scaler__with_std": true,
+    "clf__C": 2.0,
+    "clf__class_weight": "balanced",
+    "clf__kernel": "rbf",
+    "clf__max_iter": -1
   },
-  "feature_importances": [
-    {
-      "feature": "dew_point_depression_c",
-      "label": "Dew Point Spread (T \u2212 Td)",
-      "importance": 0.2255
+  "high_recall": 0.6416,
+  "severe_recall": 0.8721,
+  "high_severe_recall_avg": 0.7568,
+  "dangerous_missed_count": 45,
+  "dangerous_total_count": 728,
+  "dangerous_fnr": 0.0618,
+  "baseline_logistic_regression": {
+    "accuracy": 0.7983,
+    "macro_f1": 0.7194,
+    "balanced_accuracy": 0.7452
+  },
+  "feature_importances": [],
+  "shap_global": {
+    "available": false,
+    "method": "unsupported_for_tree_explainer",
+    "importances": []
+  },
+  "feature_stats": {
+    "temperature_c": {
+      "mean": 13.04,
+      "std": 5.5175,
+      "median": 12.91,
+      "p05": 4.069,
+      "p95": 22.3405
     },
-    {
-      "feature": "humidity_pct",
-      "label": "Relative Humidity (%)",
-      "importance": 0.2204
+    "dew_point_c": {
+      "mean": 9.03,
+      "std": 4.2747,
+      "median": 9.05,
+      "p05": 1.9695,
+      "p95": 16.0405
     },
-    {
-      "feature": "vapour_pressure_deficit_hpa",
-      "label": "Vapour Pressure Deficit (hPa)",
-      "importance": 0.1629
+    "humidity_pct": {
+      "mean": 79.6389,
+      "std": 18.6425,
+      "median": 83.1,
+      "p05": 44.4,
+      "p95": 100.0
     },
-    {
-      "feature": "stagnation_index",
-      "label": "Air Stagnation Index",
-      "importance": 0.1146
+    "wind_speed_kmh": {
+      "mean": 5.8596,
+      "std": 3.5852,
+      "median": 5.51,
+      "p05": 0.68,
+      "p95": 12.3315
     },
-    {
-      "feature": "wind_speed_kmh",
-      "label": "Wind Speed (km/h)",
-      "importance": 0.0597
+    "pressure_hpa": {
+      "mean": 1017.6735,
+      "std": 4.1598,
+      "median": 1017.7,
+      "p05": 1010.9,
+      "p95": 1024.5
     },
-    {
-      "feature": "temperature_c",
-      "label": "Temperature (\u00b0C)",
-      "importance": 0.0506
+    "dew_point_depression_c": {
+      "mean": 4.01,
+      "std": 4.2701,
+      "median": 2.81,
+      "p05": 0.0,
+      "p95": 12.411
     },
-    {
-      "feature": "dew_point_c",
-      "label": "Dew Point (\u00b0C)",
-      "importance": 0.0395
+    "stagnation_index": {
+      "mean": 0.4287,
+      "std": 0.2104,
+      "median": 0.3932,
+      "p05": 0.1395,
+      "p95": 0.8307
     },
-    {
-      "feature": "pressure_hpa",
-      "label": "Atmospheric Pressure (hPa)",
-      "importance": 0.0305
+    "vapour_pressure_deficit_hpa": {
+      "mean": 3.9622,
+      "std": 4.5239,
+      "median": 2.5522,
+      "p05": 0.0,
+      "p95": 12.9722
     },
-    {
-      "feature": "pressure_anomaly_hpa",
-      "label": "Pressure Anomaly (hPa)",
-      "importance": 0.0304
+    "pressure_anomaly_hpa": {
+      "mean": 2.6735,
+      "std": 4.1598,
+      "median": 2.7,
+      "p05": -4.1,
+      "p95": 9.5
     },
-    {
-      "feature": "hour_cos",
-      "label": "Time of Day (Cyclical cos)",
-      "importance": 0.0252
+    "cooling_window": {
+      "mean": 0.5387,
+      "std": 0.4985,
+      "median": 1.0,
+      "p05": 0.0,
+      "p95": 1.0
     },
-    {
-      "feature": "hour_sin",
-      "label": "Time of Day (Cyclical sin)",
-      "importance": 0.0207
+    "hour_sin": {
+      "mean": 0.0023,
+      "std": 0.702,
+      "median": 0.0,
+      "p05": -0.9659,
+      "p95": 0.9659
     },
-    {
-      "feature": "cooling_window",
-      "label": "Radiative Cooling Window",
-      "importance": 0.0122
+    "hour_cos": {
+      "mean": 0.0044,
+      "std": 0.7123,
+      "median": -0.0,
+      "p05": -0.9659,
+      "p95": 0.9659
     },
-    {
-      "feature": "winter_peak",
-      "label": "Peak Winter Season (Dec\u2013Jan)",
-      "importance": 0.0078
+    "winter_peak": {
+      "mean": 0.6135,
+      "std": 0.487,
+      "median": 1.0,
+      "p05": 0.0,
+      "p95": 1.0
     }
-  ],
+  },
   "metadata": {
-    "model_type": "RandomForestClassifier",
-    "model_version": "rf-v1.0-20261219",
-    "trained_at_utc": "2026-12-19T08:50:56.405720+00:00",
+    "model_name": "SVM (RBF)",
+    "model_type": "Pipeline",
+    "model_version": "svm_rbf-v2.0-20261219",
+    "trained_at_utc": "2026-12-19T10:56:36.059635+00:00",
     "dataset_path": "sample_weather.csv",
+    "dataset_version": "winter-v1-6000rows",
     "data_sources": [
       "synthetic_physics_based"
     ],
     "total_samples": 6000,
     "train_samples": 4800,
     "test_samples": 1200,
+    "temporal_validation_used": true,
     "class_distribution": {
       "LOW RISK": 1767,
       "MODERATE RISK": 592,
@@ -183,8 +248,25 @@
       "hour_cos",
       "winter_peak"
     ],
+    "selection_weights": {
+      "high_severe_recall_avg": 0.3,
+      "macro_f1": 0.25,
+      "dangerous_specificity": 0.2,
+      "cv_5fold_macro_f1_mean": 0.15,
+      "calibration_score": 0.1
+    },
+    "selection_rationale": "Selected SVM (RBF) (score=0.7558) over 5 other candidates based on HIGH/SEVERE recall (0.757), Macro F1 (0.714), dangerous fog FNR (0.062), 5-fold CV Macro F1 (0.707), and log loss (0.434).",
     "leakage_audit_passed": true,
     "visibility_excluded_from_features": true,
-    "notes": "Measured visibility is strictly excluded from model features to prevent target leakage. Metrics reflect performance on the documented dataset split above and are NOT claims of field-validated meteorological forecasting accuracy."
+    "random_state": 42,
+    "models_compared": [
+      "SVM (RBF)",
+      "Logistic Regression",
+      "Random Forest",
+      "XGBoost",
+      "Gradient Boosting",
+      "Decision Tree"
+    ],
+    "notes": "Measured visibility is strictly excluded from model features to prevent target leakage. Metrics reflect performance on the bundled synthetic physics-based dataset and are NOT claims of field-validated real-world meteorological forecasting accuracy."
   }
 }

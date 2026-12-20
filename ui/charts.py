@@ -625,3 +625,94 @@ def make_corridor_timeline_heatmap(timeline_df: pd.DataFrame, origin: str, desti
         ),
     )
     return fig
+
+
+def make_model_comparison_chart(leaderboard: List[Dict], metric: str = "macro_f1", title: str = "Model Comparison") -> go.Figure:
+    """Grouped bar chart comparing benchmarked ML algorithms cleanly."""
+    pal = _plot_palette()
+    names = [r["model_name"] for r in leaderboard]
+    vals = [float(r.get(metric, 0.0)) for r in leaderboard]
+    winner = names[0] if names else ""
+    colors = ["#22C55E" if n == winner else ("#0284C7" if is_light_mode() else "#38BDF8") for n in names]
+
+    fig = go.Figure(
+        go.Bar(
+            x=names,
+            y=vals,
+            marker=dict(color=colors),
+            text=[f"{v:.3f}" for v in vals],
+            textposition="outside",
+            cliponaxis=False,
+        )
+    )
+    fig.update_layout(
+        **_base_layout(
+            pal,
+            title=dict(text=title, font=dict(size=13, color=pal["title"])),
+            height=290,
+            yaxis_range=[0, max(vals + [0.85]) * 1.18],
+            margin=dict(l=40, r=20, t=48, b=62),
+            xaxis=dict(tickangle=-18, tickfont=dict(color=pal["font"], size=11), gridcolor=pal["grid"]),
+            yaxis=dict(tickfont=dict(color=pal["font"], size=11), gridcolor=pal["grid"]),
+        )
+    )
+    return fig
+
+
+def make_safety_recall_chart(leaderboard: List[Dict]) -> go.Figure:
+    """Grouped chart comparing HIGH recall, SEVERE recall, and Dangerous FNR."""
+    pal = _plot_palette()
+    names = [r["model_name"] for r in leaderboard]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(name="HIGH Recall", x=names, y=[r["high_recall"] for r in leaderboard], marker_color="#F97316"))
+    fig.add_trace(go.Bar(name="SEVERE Recall", x=names, y=[r["severe_recall"] for r in leaderboard], marker_color="#EF4444"))
+    fig.add_trace(go.Bar(name="Dangerous FNR (Lower=Better)", x=names, y=[r["dangerous_fnr"] for r in leaderboard], marker_color="#64748B"))
+    fig.update_layout(
+        **_base_layout(
+            pal,
+            barmode="group",
+            title=dict(text="Safety Metrics: HIGH/SEVERE Recall vs. Dangerous Fog FNR", font=dict(size=13, color=pal["title"])),
+            height=315,
+            yaxis_range=[0, 1.08],
+            margin=dict(l=40, r=20, t=48, b=78),
+            legend=dict(orientation="h", yanchor="top", y=-0.26, xanchor="center", x=0.5, font=dict(size=10)),
+            xaxis=dict(tickangle=-16, tickfont=dict(color=pal["font"], size=10.5)),
+            yaxis=dict(tickfont=dict(color=pal["font"], size=10.5), gridcolor=pal["grid"]),
+        )
+    )
+    return fig
+
+
+def make_multi_horizon_forecast_chart(forecast_df: pd.DataFrame, city: str) -> go.Figure:
+    """Line + bar chart for Current, +1h, +3h, +6h, +12h fog severity forecast."""
+    pal = _plot_palette()
+    if forecast_df.empty:
+        fig = go.Figure()
+        fig.update_layout(**_base_layout(pal, title="Forecast unavailable", height=260))
+        return fig
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=forecast_df["horizon_label"],
+            y=forecast_df["elevated_prob_pct"],
+            name="High+Severe Risk Prob (%)",
+            marker_color=[RISK_COLORS.get(r, "#38BDF8") for r in forecast_df["predicted_risk"]],
+            text=[f"{r.replace(' RISK','')}<br>{p:.0f}%" for r, p in zip(forecast_df["predicted_risk"], forecast_df["elevated_prob_pct"])],
+            textposition="outside",
+            cliponaxis=False,
+        )
+    )
+    fig.update_layout(
+        **_base_layout(
+            pal,
+            title=dict(text=f"Multi-Horizon Fog Forecast — {city} (Current → +12h)", font=dict(size=13, color=pal["title"])),
+            yaxis_title="High + Severe Probability (%)",
+            yaxis_range=[0, 122],
+            height=285,
+            margin=dict(l=44, r=20, t=48, b=42),
+            xaxis=dict(tickfont=dict(color=pal["font"])),
+            yaxis=dict(tickfont=dict(color=pal["font"]), gridcolor=pal["grid"]),
+        )
+    )
+    return fig
